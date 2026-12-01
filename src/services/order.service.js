@@ -220,6 +220,21 @@ const emitAllOrderUpdated = async() => {
     }
 }
 
+// Lấy dữ liệu mới nhất cho đơn giao nhận và broadcast tới nhân viên sale và quản lý
+const emitExchangeOrdersUpdated = async() => {
+    try {
+        const dataExchangeOrdersForSale = await getListExchangeOrders({ page: 1, limit: 1000 });
+        const dataExchangeOrdersForManager = await getListExchangeOrdersWithStatus({ page: 1, limit: 1000 });
+        const dataExchangeOrdersForAwaitingPickup = await getListExchangeOrdersWithAwaitingPickup({ page: 1, limit: 1000 });
+        broadcast('exchange_orders_sale:updated', dataExchangeOrdersForSale);
+        broadcast('exchange_orders_manager:updated', dataExchangeOrdersForManager);
+        broadcast('exchange_orders_awaiting_pickup:updated', dataExchangeOrdersForAwaitingPickup);
+    } catch (error) {
+        // Không để lỗi broadcast làm hỏng luồng chính (đơn đã được tạo thành công) 
+        console.error('Lỗi khi broadcast exchange_orders:updated: ' + error.message);
+    }
+}
+
 // Lấy danh sách đơn hàng + sản phẩm
 const getListOrderWithProduct = async(queryOptions) => {
     try {
@@ -692,6 +707,114 @@ const getListOrdersWithStatus = async(queryOptions) => {
         }
     } catch (error) {
         throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, "Đã có lỗi xảy ra khi lấy danh sách: " + error.message)
+    }
+}
+
+// Lấy danh sách đơn hàng giao nhận theo trạng thái đã duyệt, chờ lấy hàng, đã lấy hàng, đang giao, đã giao, giao thành công, bị từ chối
+
+const getListExchangeOrdersWithStatus = async(queryOptions) => {
+    try {
+        const { page, limit, searchTerm, status } = queryOptions;
+        const offset = (page - 1) * limit;  
+        const orderStatuses = ['manager_approved', 'awaiting_pickup', 'picked_up', 'out_for_delivery', 'delivered', 'delivery_failed', 'rejected', 'manager_rejected'];
+        const whereClause = { delivery_status: { [Op.in]: orderStatuses } };
+        if(status && status !== 'all'){
+            whereClause.delivery_status = status;
+        }
+        if(searchTerm){
+            whereClause[Op.or] = [
+                { delivery_order_code: { [Op.iLike]: `%${searchTerm}%` }},
+            ]
+        };
+        const { count, rows: exchangeOrdersBD } = await DeliveryOrder.findAndCountAll({
+            where: whereClause,
+            limit,
+            offset,
+            include: [
+                {
+                    model: Order,
+                    as: 'DeliveryOrderInfo',
+                    include: [{ model: ProductOrder, as: 'OrderProducts' }]
+                },
+                {
+                    model: DeliveryPerson,
+                    as: 'DeliveryPerson'
+                },
+                {
+                    model: Recipient,
+                    as: 'Recipient'
+                },
+                {
+                    model: User,
+                    as: 'DeliveryCreatedByUser'
+                }
+            ],
+            order: [[ 'created_at', 'DESC']],
+            distinct: true
+        })
+        const totalPages = Math.ceil(count/limit);
+        const exchangeOrders = exchangeOrdersBD.map((exchangeOrder) => {
+            const newExchangeOrder = exchangeOrder.toJSON();
+            return {
+                id: newExchangeOrder.id,
+                deliveryOrderCode: newExchangeOrder.delivery_order_code,
+                deliveryOrderName: newExchangeOrder.delivery_order_code.split("-")[1],
+                order: {
+                    id: newExchangeOrder.DeliveryOrderInfo.id,
+                    code: newExchangeOrder.DeliveryOrderInfo.code,
+                    name: newExchangeOrder.DeliveryOrderInfo.name,
+                    productQuantity: newExchangeOrder.DeliveryOrderInfo.product_quantity,
+                    process: newExchangeOrder.DeliveryOrderInfo.process,
+                    status: newExchangeOrder.DeliveryOrderInfo.status,
+                    createdBy: newExchangeOrder.DeliveryOrderInfo.created_by,
+                    isOrderShippingCreated: newExchangeOrder.DeliveryOrderInfo.is_order_shipping_created,
+                    products: (newExchangeOrder.DeliveryOrderInfo.OrderProducts ?? [])
+                        .filter((el) => el.order_id === newExchangeOrder.DeliveryOrderInfo.id)
+                        .map((product) => {
+                            return{
+                                id: product.id,
+                                name: product.name,
+                                skuCode: product.sku_code,
+                                quantity: product.quantity,
+                                description: product.description,
+                                isChecked: product.is_checked,
+                                createdAt: product.created_at,
+                                updatedAt: product.updated_at,
+                            }
+                        }),
+                },
+                deliveryPerson: {
+                    id: newExchangeOrder.DeliveryPerson.id,
+                    fullName: newExchangeOrder.DeliveryPerson.full_name,
+                    phone: newExchangeOrder.DeliveryPerson.phone,
+                    vehicleType: newExchangeOrder.DeliveryPerson.vehicle_type,
+                    licensePlate: newExchangeOrder.DeliveryPerson.license_plate,
+                },
+                recipient: {
+                    id: newExchangeOrder.Recipient.id,
+                    fullName: newExchangeOrder.Recipient.full_name,
+                    phone: newExchangeOrder.Recipient.phone,
+                    email: newExchangeOrder.Recipient.email ?? null,
+                    address: newExchangeOrder.Recipient.address
+                },
+                deliveryDate: newExchangeOrder.delivery_date,
+                deliveryStatus: newExchangeOrder.delivery_status,
+                shippingFee: newExchangeOrder.shipping_fee,
+                shippingCarrier: newExchangeOrder.shipping_carrier,
+                address: newExchangeOrder.address,
+                createdAt: newExchangeOrder.created_at,
+                updatedAt: newExchangeOrder.updated_at
+            }
+        });
+        return {
+            data: exchangeOrders,
+            totalPages,
+            currentPage: page,
+            total: count
+        }
+    } catch (error) {
+        if(error instanceof ApiError) throw error;
+        throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, "Đã có lỗi xảy ra: " + error.message)
     }
 }
 
@@ -1275,7 +1398,8 @@ const getListExchangeOrdersWithAwaitingPickup= async(queryOptions) => {
     try {
         const { page, limit, searchTerm } = queryOptions;
         const offset = (page - 1) * limit;  
-        const whereClause = { delivery_status: "awaiting_pickup" };
+        const orderStatuses = ['awaiting_pickup', 'picked_up', 'out_for_delivery', 'delivered', 'delivery_failed'];
+        const whereClause = { delivery_status: { [Op.in]: orderStatuses } };
         // if(status && status !== 'all'){
         //     whereClause.delivery_status = status;
         // }
@@ -1497,6 +1621,7 @@ const updateDeliveryStatusByStep = async (deliveryOrderId, result) => {
         await deliveryOrder.save({ transaction });
         await transaction.commit();
 
+        await emitExchangeOrdersUpdated(); // danh sách đơn hàng giao nhận
         return deliveryOrder;
     } catch (error) {
         await transaction.rollback();
@@ -1533,5 +1658,6 @@ module.exports = {
     getListExchangeOrdersReceived,
     receivedOrderByExchangeEmployee,
     getListExchangeOrdersWithAwaitingPickup,
-    updateDeliveryStatusByStep
+    updateDeliveryStatusByStep,
+    getListExchangeOrdersWithStatus
 }

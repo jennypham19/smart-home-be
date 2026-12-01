@@ -169,6 +169,13 @@ router.get(
     orderController.handleGetListOrdersWithStatus
 )
 
+// Lấy danh sách đơn hàng giao nhận theo trạng thái đã duyệt, chờ lấy hàng, đã lấy hàng, đang giao, đã giao, giao thành công, bị từ chối
+router.get(
+    '/list-exchange-orders-with-status',
+    validate(orderValidation.queryOrder),
+    orderController.handleGetListExchangeOrdersWithStatus
+)
+
 // duyệt đơn giao nhận bởi quản lý
 router.patch(
     '/exchange-order-approved-by-manager/:id',
