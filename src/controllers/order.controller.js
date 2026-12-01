@@ -154,6 +154,13 @@ const handleGetListOrdersWithStatus = catchAsync(async(req, res) => {
     res.status(StatusCodes.OK).send({ success: true, message: "Lấy danh sách đơn hàng thành công", data: orders })
 })
 
+// Lấy danh sách đơn hàng giao nhận theo trạng thái đã duyệt, chờ lấy hàng, đã lấy hàng, đang giao, đã giao, giao thành công, bị từ chối
+const handleGetListExchangeOrdersWithStatus = catchAsync(async(req, res) => {
+    const queryOptions = pick(req.query, ['page', 'limit', 'searchTerm', 'status']);
+    const orders = await orderService.getListExchangeOrdersWithStatus(queryOptions);
+    res.status(StatusCodes.OK).send({ success: true, message: "Lấy danh sách đơn hàng thành công", data: orders })
+})
+
 // duyệt đơn giao nhận bởi quản lý
 const handleApprovedExchangeOrderByManager= catchAsync(async(req, res) => {
     await orderService.approvedExchangeOrderByManager(req.params.id, req.body);
@@ -200,5 +207,6 @@ module.exports = {
     handleGetListReceivedExchangeOrders,
     handleReceivedOrderByExchangeEmployee,
     handleGetListExchangeOrdersWithAwaitingPickup,
-    handleUpdateDeliveryStatusByStep
+    handleUpdateDeliveryStatusByStep,
+    handleGetListExchangeOrdersWithStatus
 }
