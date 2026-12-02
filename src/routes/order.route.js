@@ -197,4 +197,18 @@ router.patch(
     orderController.handleUpdateDeliveryStatusByStep
 )
 
+// Lấy danh sách đơn hàng sản xuất theo ngày hiện tại để phục vụ dashboard (không phân trang)
+router.get(
+    '/list-orders-for-dashboard',
+    validate(orderValidation.queryOrderForDashboard),
+    orderController.handleGetListOrdersForDashboard
+)
+
+// Lấy tổng số lượng đơn sản xuất + đơn giao nhận đã duyệt/bị từ chối theo tháng hiện tại để phục vụ dashboard 
+router.get(
+    '/total-orders-and-exchange-orders-for-dashboard',
+    validate(orderValidation.queryOrderForDashboard),
+    orderController.handleGetTotalOrdersAndExchangeOrdersForDashboard
+)
+
 module.exports = router
