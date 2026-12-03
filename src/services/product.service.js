@@ -17,6 +17,16 @@ const getProductById = async(id) => {
 const createdProduct = async(productBody) => {
     const { skuCode, name, brand, amount, category, status } = productBody;
     try {
+        // Kiểm tra xem mã SKU có tồn tại không
+        const productDB = await Product.findOne({
+            where: {
+                sku_code: skuCode
+            }
+        })
+        if(productDB){
+            throw new ApiError(StatusCodes.CONFLICT, "Mã SKU đã tồn tại. Vui lòng tạo mã khác")
+        }
+
         // Insert thông tin để tạo bản ghi
         const product = await Product.create({
             sku_code: skuCode,
