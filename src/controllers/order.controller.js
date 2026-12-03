@@ -180,6 +180,20 @@ const handleUpdateDeliveryStatusByStep = catchAsync(async(req, res) => {
     res.status(StatusCodes.OK).send({ success: true, message: "Cập nhật trạng thái giao hàng thành công", data: deliveryOrder })
 })
 
+// Lấy danh sách đơn hàng sản xuất theo ngày hiện tại để phục vụ dashboard (không phân trang)
+const handleGetListOrdersForDashboard = catchAsync(async(req, res) => {
+    const date = req.query.date; // Ngày hiện tại
+    const orders = await orderService.getListOrdersForDashboard(date);
+    res.status(StatusCodes.OK).send({ success: true, message: "Lấy danh sách đơn hàng thành công", data: orders })
+})
+
+// Lấy tổng số lượng đơn sản xuất + đơn giao nhận đã duyệt/bị từ chối theo tháng hiện tại để phục vụ dashboard 
+const handleGetTotalOrdersAndExchangeOrdersForDashboard = catchAsync(async(req, res) => {
+    const date = req.query.date // Ngày hiện tại
+    const total = await orderService.getTotalOrdersAndExchangeOrdersForDashboard(date);
+    res.status(StatusCodes.OK).send({ success: true, message: "Lấy tổng số lượng đơn hàng thành công", data: total })
+})
+
 module.exports = {
     handleGenerateOrderCode,
     handleCreateOrderWithProduct,
@@ -208,5 +222,7 @@ module.exports = {
     handleReceivedOrderByExchangeEmployee,
     handleGetListExchangeOrdersWithAwaitingPickup,
     handleUpdateDeliveryStatusByStep,
-    handleGetListExchangeOrdersWithStatus
+    handleGetListExchangeOrdersWithStatus,
+    handleGetListOrdersForDashboard,
+    handleGetTotalOrdersAndExchangeOrdersForDashboard
 }

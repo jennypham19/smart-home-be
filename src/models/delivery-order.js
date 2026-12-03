@@ -109,6 +109,18 @@ module.exports = (sequelize, DataTypes) => {
         address: {
             type: DataTypes.TEXT,
             allowNull: true
+        },
+        is_approved: {
+            type: DataTypes.BOOLEAN,
+            defaultValue: false
+        },
+        is_rejected: {
+            type: DataTypes.BOOLEAN,
+            defaultValue: false
+        },
+        reason_rejected: {
+            type: DataTypes.TEXT,
+            allowNull: true
         }
     }, {
         sequelize,

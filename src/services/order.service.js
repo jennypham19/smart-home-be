@@ -5,6 +5,8 @@ const { Op, QueryTypes } = require('sequelize');
 const db = require('../models');
 const { broadcast } = require('../config/websocket');
 const productService = require('../services/product.service');
+const { getVnMonthRange, getVnDayRange } = require('../helpers/date');
+
 
 // Lấy mã đơn hàng
 const getNewOrderCode = async() => {
@@ -53,6 +55,7 @@ const createOrderWithProduct = async(orderBody) => {
         await transaction.commit();
 
         await emitAllOrderUpdated();
+        await emitOrdersUpdatedForDashboard()
     } catch (error) {
         await transaction.rollback();
         if(error instanceof ApiError) throw error;
@@ -104,7 +107,7 @@ const updateOrderWithProduct = async(id, orderBody) => {
         // 5. Commit transaction
         await transaction.commit();
 
-        await emitOrdersUpdated();
+        await emitOrdersUpdated(orderDB);
         await emitAllOrderUpdated()
     } catch (error) {
         await transaction.rollback();
@@ -181,7 +184,7 @@ const createOrderShipping = async(orderBody) => {
 
         // 3. Xác nhận transaction
         await transaction.commit();
-        await emitOrdersUpdated()
+        await emitOrdersUpdated(orderDB);
     } catch (error) {
         await transaction.rollback();
         if(error instanceof ApiError) throw error;
@@ -201,10 +204,13 @@ const emitProductionOrdersUpdated = async(id) => {
 }
 
 
-const emitOrdersUpdated = async() => {
+const emitOrdersUpdated = async(order) => {
     try {
-        const data = await getListOrderWithProduct({ page: 1, limit: 1000 });
-        broadcast('orders:updated', data);
+        broadcast('orders:updated', {
+            type: 'ORDER_UPDATED',
+            orderId: order?.id || null,
+            timestamp: new Date().toISOString()
+        });
     } catch (error) {
         // Không để lỗi broadcast làm hỏng luồng chính (đơn đã được tạo thành công)
         console.error('Lỗi khi broadcast production_orders:updated: ' + error.message);
@@ -221,17 +227,30 @@ const emitAllOrderUpdated = async() => {
 }
 
 // Lấy dữ liệu mới nhất cho đơn giao nhận và broadcast tới nhân viên sale và quản lý
-const emitExchangeOrdersUpdated = async() => {
+const emitExchangeOrdersUpdated = async(exchangeOrder) => {
     try {
-        const dataExchangeOrdersForSale = await getListExchangeOrders({ page: 1, limit: 1000 });
-        const dataExchangeOrdersForManager = await getListExchangeOrdersWithStatus({ page: 1, limit: 1000 });
-        const dataExchangeOrdersForAwaitingPickup = await getListExchangeOrdersWithAwaitingPickup({ page: 1, limit: 1000 });
+        const dataExchangeOrdersForSale = { type: 'EXCHANGE_ORDERS_UPDATED_FOR_SALE', orderId: exchangeOrder?.id || null, timestamp: new Date().toISOString() };
+        const dataExchangeOrdersForManager = { type: 'EXCHANGE_ORDERS_UPDATED_FOR_MANAGER', orderId: exchangeOrder?.id || null, timestamp: new Date().toISOString() };
+        const dataExchangeOrdersForAwaitingPickup = { type: 'EXCHANGE_ORDERS_UPDATED_FOR_AWAITING_PICKUP', orderId: exchangeOrder?.id || null, timestamp: new Date().toISOString() };
         broadcast('exchange_orders_sale:updated', dataExchangeOrdersForSale);
         broadcast('exchange_orders_manager:updated', dataExchangeOrdersForManager);
         broadcast('exchange_orders_awaiting_pickup:updated', dataExchangeOrdersForAwaitingPickup);
     } catch (error) {
         // Không để lỗi broadcast làm hỏng luồng chính (đơn đã được tạo thành công) 
         console.error('Lỗi khi broadcast exchange_orders:updated: ' + error.message);
+    }
+}
+
+// Cập nhật lại dữ liệu mới nhất cho dashboard
+const emitOrdersUpdatedForDashboard = async() => {
+    try {
+        broadcast('orders-for-dashboard:updated', {
+            type: 'ORDER_FOR_DASHBOARD_UPDATED',
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        // Không để lỗi broadcast làm hỏng luồng chính (đơn đã được tạo thành công)
+        console.error('Lỗi khi broadcast production_orders:updated: ' + error.message);
     }
 }
 
@@ -304,6 +323,200 @@ const getListOrderWithProduct = async(queryOptions) => {
         
     } catch (error) {
         throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi khi lấy ra danh sách: ' + error.message);
+    }
+}
+
+// Lấy danh sách đơn hàng sản xuất theo ngày hiện tại để phục vụ dashboard (không phân trang)
+const getListOrdersForDashboard = async(date) => {
+    try {
+        // Khoảng thời gian của ngày (theo giờ VN) -> đổi sang instant UTC để query
+        const { start, end, label } = getVnDayRange(date);
+
+        const ordersBD = await Order.findAll({
+            where: {
+                created_at: { [Op.between]: [start, end] },
+                status: 'pending_manager_approval'
+            },
+            include: [
+                {
+                    model: ProductOrder,
+                    as: 'OrderProducts'
+                }
+            ],
+            order: [[ 'created_at', 'DESC']],
+        });
+
+        const exchangeOrdersDB = await DeliveryOrder.findAll({
+            where: {
+                created_at: { [Op.between]: [start, end]}
+            },
+            include: [
+                {
+                    model: Order,
+                    as: 'DeliveryOrderInfo',
+                    include: [{ model: ProductOrder, as: 'OrderProducts' }]
+                },
+                {
+                    model: DeliveryPerson,
+                    as: 'DeliveryPerson'
+                },
+                {
+                    model: Recipient,
+                    as: 'Recipient'
+                },
+                {
+                    model: User,
+                    as: 'DeliveryCreatedByUser'
+                }
+            ],
+            order: [[ 'created_at', 'DESC']],
+        })
+
+        // Lấy đơn hàng sản xuất theo ngày hôm nay
+        const orders = ordersBD.map((order) => {
+            const newOrder = order.toJSON();
+            return {
+                id: newOrder.id,
+                code: newOrder.code,
+                name: newOrder.name,
+                productQuantity: newOrder.product_quantity,
+                process: newOrder.process,
+                status: newOrder.status,
+                createdBy: newOrder.created_by,
+                assignedTo: newOrder.assigned_to,
+                isOrderShippingCreated: newOrder.is_order_shipping_created,
+                products: (newOrder.OrderProducts ?? [])
+                    .filter((el) => el.order_id === newOrder.id)
+                    .map((product) => {
+                        return{
+                            id: product.id,
+                            name: product.name,
+                            skuCode: product.sku_code,
+                            quantity: product.quantity,
+                            description: product.description,
+                            isChecked: product.is_checked,
+                            createdAt: product.created_at,
+                            updatedAt: product.updated_at,
+                        }
+                    }),
+                createdAt: newOrder.created_at,
+                updatedAt: newOrder.updated_at,
+            }
+        });
+
+        // Lấy đơn hàng giao nhận theo ngày hôm nay
+        const exchangeOrders = exchangeOrdersDB.map((exchangeOrder) => {
+            const newExchangeOrder = exchangeOrder.toJSON();
+            return {
+                id: newExchangeOrder.id,
+                deliveryOrderCode: newExchangeOrder.delivery_order_code,
+                deliveryOrderName: newExchangeOrder.delivery_order_code.split("-")[1],
+                order: {
+                    id: newExchangeOrder.DeliveryOrderInfo.id,
+                    code: newExchangeOrder.DeliveryOrderInfo.code,
+                    name: newExchangeOrder.DeliveryOrderInfo.name,
+                    productQuantity: newExchangeOrder.DeliveryOrderInfo.product_quantity,
+                    process: newExchangeOrder.DeliveryOrderInfo.process,
+                    status: newExchangeOrder.DeliveryOrderInfo.status,
+                    createdBy: newExchangeOrder.DeliveryOrderInfo.created_by,
+                    isOrderShippingCreated: newExchangeOrder.DeliveryOrderInfo.is_order_shipping_created,
+                    products: (newExchangeOrder.DeliveryOrderInfo.OrderProducts ?? [])
+                        .filter((el) => el.order_id === newExchangeOrder.DeliveryOrderInfo.id)
+                        .map((product) => {
+                            return{
+                                id: product.id,
+                                name: product.name,
+                                skuCode: product.sku_code,
+                                quantity: product.quantity,
+                                description: product.description,
+                                isChecked: product.is_checked,
+                                createdAt: product.created_at,
+                                updatedAt: product.updated_at,
+                            }
+                        }),
+                },
+                deliveryPerson: {
+                    id: newExchangeOrder.DeliveryPerson.id,
+                    fullName: newExchangeOrder.DeliveryPerson.full_name,
+                    phone: newExchangeOrder.DeliveryPerson.phone,
+                    vehicleType: newExchangeOrder.DeliveryPerson.vehicle_type,
+                    licensePlate: newExchangeOrder.DeliveryPerson.license_plate,
+                },
+                recipient: {
+                    id: newExchangeOrder.Recipient.id,
+                    fullName: newExchangeOrder.Recipient.full_name,
+                    phone: newExchangeOrder.Recipient.phone,
+                    email: newExchangeOrder.Recipient.email ?? null,
+                    address: newExchangeOrder.Recipient.address
+                },
+                deliveryDate: newExchangeOrder.delivery_date,
+                deliveryStatus: newExchangeOrder.delivery_status,
+                shippingFee: newExchangeOrder.shipping_fee,
+                shippingCarrier: newExchangeOrder.shipping_carrier,
+                address: newExchangeOrder.address,
+                createdAt: newExchangeOrder.created_at,
+                updatedAt: newExchangeOrder.updated_at
+            }
+        });
+        return {
+            date: label,       // ngày đang xem (YYYY-MM-DD, giờ VN)
+            order: {
+                orders,
+                total: orders.length
+            },
+            exchangeOrder: {
+                exchangeOrders,
+                total: exchangeOrders.length
+            }
+        }
+    } catch (error) {
+        if(error instanceof ApiError) throw error;
+        throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi xảy ra: ' + error.message);
+    }
+}
+
+// Lấy tổng số lượng đơn sản xuất + đơn giao nhận đã duyệt/bị từ chối theo tháng hiện tại để phục vụ dashboard 
+const getTotalOrdersAndExchangeOrdersForDashboard = async(date) => {
+    try {
+        // Khoảng thời gian của tháng (theo giờ VN) -> instant UTC để query
+        const { start, end, label } = getVnMonthRange(date);
+        const createdInMonth = { created_at: { [Op.between]: [start, end] } };
+
+        // Đếm song song: đơn sản xuất (Order) + đơn giao nhận (DeliveryOrder) theo is_approved / is_rejected
+        const [
+            orderApproved,
+            orderRejected,
+            exchangeApproved,
+            exchangeRejected
+        ] = await Promise.all([
+            Order.count({ where: { ...createdInMonth, is_approved: true } }),
+            Order.count({ where: { ...createdInMonth, is_rejected: true } }),
+            DeliveryOrder.count({ where: { ...createdInMonth, is_approved: true } }),
+            DeliveryOrder.count({ where: { ...createdInMonth, is_rejected: true } }),
+        ]);
+
+        const totalApproved = orderApproved + exchangeApproved; // tổng đã duyệt
+        const totalRejected = orderRejected + exchangeRejected; // tổng bị từ chối
+
+        return {
+            month: label, // tháng đang xem (YYYY-MM, giờ VN)
+            order: {
+                approved: orderApproved,
+                rejected: orderRejected
+            },
+            exchange: {
+                approved: exchangeApproved,
+                rejected: exchangeRejected
+            },
+            total: {
+                approved: totalApproved,
+                rejected: totalRejected,
+                all: totalApproved + totalRejected
+            }
+        }
+    } catch (error) {
+        if(error instanceof ApiError) throw error;
+        throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, "Đã có lỗi xảy ra: " + error.message)
     }
 }
 
@@ -935,7 +1148,7 @@ const updateProductChecked = async(productOrderId, isChecked) => {
         // 6. Broadcast sau khi commit để client nhận dữ liệu mới nhất
         await emitProductionOrdersUpdated(order.assigned_to);           // màn hình 3 cột (process/status)
         await productService.emitAmountProductUpdated(); // danh sách tồn kho (amount)
-        await emitOrdersUpdated(); // danh sách đơn hàng
+        await emitOrdersUpdated(order); // danh sách đơn hàng
 
         // 7. Trả về chi tiết đơn đã cập nhật
         return await getDetailOrderWithProduct(orderId);
@@ -953,7 +1166,7 @@ const updateStatusForOrderCompleted = async(id, status) => {
         order.status = status,
         await order.save()
         await emitProductionOrdersUpdated(order.assigned_to);           // màn hình 3 cột (process/status)
-        await emitOrdersUpdated(); // danh sách đơn hàng
+        await emitOrdersUpdated(order); // danh sách đơn hàng
     } catch (error) {
         if(error instanceof ApiError) throw error;
         throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi xảy ra: ' + error.message);  
@@ -967,7 +1180,7 @@ const sendApprovalForOrderCompleted = async(id, status) => {
         order.status = status,
         await order.save()
         await emitProductionOrdersUpdated(order.assigned_to);           // màn hình 3 cột (process/status)
-        await emitOrdersUpdated(); // danh sách đơn hàng
+        await emitOrdersUpdated(order); // danh sách đơn hàng
     } catch (error) {
         if(error instanceof ApiError) throw error;
         throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi xảy ra: ' + error.message);  
@@ -980,7 +1193,7 @@ const approvedByAppEmployee = async(id, status) => {
         const order = await Order.findByPk(id);
         order.status = status,
         await order.save()        
-        await emitOrdersUpdated(); // danh sách đơn hàng
+        await emitOrdersUpdated(order); // danh sách đơn hàng
     } catch (error) {
         if(error instanceof ApiError) throw error;
         throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi xảy ra: ' + error.message);  
@@ -1005,9 +1218,11 @@ const approvedByManager = async(id, body) => {
     try {
         const order = await Order.findByPk(id);
         order.status = body.status,
-        order.approved_by = body.approvedBy
+        order.approved_by = body.approvedBy,
+        order.is_approved = true
         await order.save()        
-        await emitOrdersUpdated(); // danh sách đơn hàng
+        await emitOrdersUpdated(order); // danh sách đơn hàng
+        await emitOrdersUpdatedForDashboard()
     } catch (error) {
         if(error instanceof ApiError) throw error;
         throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi xảy ra: ' + error.message);  
@@ -1067,7 +1282,7 @@ const deleteOrder = async(id) => {
         await orderDB.destroy({ transaction });
         await transaction.commit();
         
-        await emitOrdersUpdated(); // danh sách đơn hàng
+        await emitOrdersUpdated(orderDB); // danh sách đơn hàng
     } catch (error) {
         await transaction.rollback()
         if(error instanceof ApiError) throw error;
@@ -1508,8 +1723,10 @@ const approvedExchangeOrderByManager = async(id, body) => {
     try {
         const exchangeOrder = await DeliveryOrder.findByPk(id);
         exchangeOrder.delivery_status = body.status,
-        exchangeOrder.approved_by = body.approvedBy
-        await exchangeOrder.save()        
+        exchangeOrder.approved_by = body.approvedBy,
+        exchangeOrder.is_approved = true
+        await exchangeOrder.save();
+        await emitOrdersUpdatedForDashboard()        
     } catch (error) {
         if(error instanceof ApiError) throw error;
         throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi xảy ra: ' + error.message);  
@@ -1621,7 +1838,7 @@ const updateDeliveryStatusByStep = async (deliveryOrderId, result) => {
         await deliveryOrder.save({ transaction });
         await transaction.commit();
 
-        await emitExchangeOrdersUpdated(); // danh sách đơn hàng giao nhận
+        await emitExchangeOrdersUpdated(deliveryOrder); // danh sách đơn hàng giao nhận
         return deliveryOrder;
     } catch (error) {
         await transaction.rollback();
@@ -1659,5 +1876,7 @@ module.exports = {
     receivedOrderByExchangeEmployee,
     getListExchangeOrdersWithAwaitingPickup,
     updateDeliveryStatusByStep,
-    getListExchangeOrdersWithStatus
+    getListExchangeOrdersWithStatus,
+    getListOrdersForDashboard,
+    getTotalOrdersAndExchangeOrdersForDashboard
 }

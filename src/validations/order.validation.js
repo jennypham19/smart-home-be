@@ -124,6 +124,13 @@ const updateDeliveryStatusByStep = {
     })
 }
 
+// Lấy danh sách đơn hàng sản xuất theo ngày hiện tại để phục vụ dashboard (không phân trang)
+const queryOrderForDashboard = {
+    query: Joi.object().keys({
+        date: Joi.date().required()
+    })
+}
+
 module.exports = {
     createOrder,
     updateProductChecked,
@@ -133,5 +140,6 @@ module.exports = {
     receivedOrderByEmployee,
     updateStatusForPendingApprovalOrder,
     queryOrder,
-    updateDeliveryStatusByStep
+    updateDeliveryStatusByStep,
+    queryOrderForDashboard
 }

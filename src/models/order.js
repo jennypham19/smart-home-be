@@ -81,6 +81,18 @@ module.exports = (sequelize, DataTypes) => {
         is_order_shipping_created: {
             type: DataTypes.BOOLEAN,
             defaultValue: false
+        },
+        is_approved: {
+            type: DataTypes.BOOLEAN,
+            defaultValue: false
+        },
+        is_rejected: {
+            type: DataTypes.BOOLEAN,
+            defaultValue: false
+        },
+        reason_rejected: {
+            type: DataTypes.TEXT,
+            allowNull: true
         }
     }, {
         sequelize,
