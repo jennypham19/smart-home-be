@@ -55,6 +55,7 @@ const createOrderWithProduct = async(orderBody) => {
         await transaction.commit();
 
         await emitAllOrderUpdated();
+        await emitOrdersUpdatedForDashboard()
     } catch (error) {
         await transaction.rollback();
         if(error instanceof ApiError) throw error;
@@ -240,6 +241,19 @@ const emitExchangeOrdersUpdated = async(exchangeOrder) => {
     }
 }
 
+// Cập nhật lại dữ liệu mới nhất cho dashboard
+const emitOrdersUpdatedForDashboard = async() => {
+    try {
+        broadcast('orders-for-dashboard:updated', {
+            type: 'ORDER_FOR_DASHBOARD_UPDATED',
+            timestamp: new Date().toISOString()
+        });
+    } catch (error) {
+        // Không để lỗi broadcast làm hỏng luồng chính (đơn đã được tạo thành công)
+        console.error('Lỗi khi broadcast production_orders:updated: ' + error.message);
+    }
+}
+
 // Lấy danh sách đơn hàng + sản phẩm
 const getListOrderWithProduct = async(queryOptions) => {
     try {
@@ -320,7 +334,8 @@ const getListOrdersForDashboard = async(date) => {
 
         const ordersBD = await Order.findAll({
             where: {
-                created_at: { [Op.between]: [start, end] }
+                created_at: { [Op.between]: [start, end] },
+                status: 'pending_manager_approval'
             },
             include: [
                 {
@@ -1207,6 +1222,7 @@ const approvedByManager = async(id, body) => {
         order.is_approved = true
         await order.save()        
         await emitOrdersUpdated(order); // danh sách đơn hàng
+        await emitOrdersUpdatedForDashboard()
     } catch (error) {
         if(error instanceof ApiError) throw error;
         throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi xảy ra: ' + error.message);  
@@ -1709,7 +1725,8 @@ const approvedExchangeOrderByManager = async(id, body) => {
         exchangeOrder.delivery_status = body.status,
         exchangeOrder.approved_by = body.approvedBy,
         exchangeOrder.is_approved = true
-        await exchangeOrder.save()        
+        await exchangeOrder.save();
+        await emitOrdersUpdatedForDashboard()        
     } catch (error) {
         if(error instanceof ApiError) throw error;
         throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi xảy ra: ' + error.message);  
