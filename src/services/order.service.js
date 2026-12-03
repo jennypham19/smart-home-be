@@ -185,6 +185,7 @@ const createOrderShipping = async(orderBody) => {
         // 3. Xác nhận transaction
         await transaction.commit();
         await emitOrdersUpdated(orderDB);
+        await emitOrdersUpdatedForDashboard();
     } catch (error) {
         await transaction.rollback();
         if(error instanceof ApiError) throw error;
@@ -348,7 +349,8 @@ const getListOrdersForDashboard = async(date) => {
 
         const exchangeOrdersDB = await DeliveryOrder.findAll({
             where: {
-                created_at: { [Op.between]: [start, end]}
+                created_at: { [Op.between]: [start, end]},
+                delivery_status: 'pending_approval'
             },
             include: [
                 {
