@@ -121,6 +121,18 @@ module.exports = (sequelize, DataTypes) => {
         reason_rejected: {
             type: DataTypes.TEXT,
             allowNull: true
+        },
+        is_archived: {
+            type: DataTypes.BOOLEAN,
+            defaultValue: false
+        },
+        created_date: {
+            type: DataTypes.DATE,
+            allowNull: true
+        },
+        approved_date: {
+            type: DataTypes.DATE,
+            allowNull: true
         }
     }, {
         sequelize,

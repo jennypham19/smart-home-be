@@ -36,10 +36,10 @@ const getNewOrderCode = async() => {
 const createOrderWithProduct = async(orderBody) => {
     const transaction = await db.sequelize.transaction();
     try {
-        const { code, name, productQuantity, productsOrder, createdBy } = orderBody;
+        const { code, name, productQuantity, productsOrder, createdBy, note, createdDate } = orderBody;
         // 1. Tạo mới order
         const order = await Order.create({
-            code, name, product_quantity: productQuantity, created_by: createdBy, status: 'pending_manager_approval'
+            code, name, product_quantity: productQuantity, created_by: createdBy, status: 'pending_manager_approval', note, created_date: createdDate
         }, { transaction });
 
         // 2. Lưu sản phẩm đơn hàng

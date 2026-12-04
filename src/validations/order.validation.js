@@ -9,6 +9,8 @@ const createOrder = {
         productQuantity: Joi.number().integer().required(),
         productsOrder: Joi.array().optional(),
         createdBy: Joi.string().required(),
+        note: Joi.string().allow(null, ''),
+        createdDate: Joi.string().required()
     })
 }
 
