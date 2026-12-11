@@ -133,6 +133,14 @@ module.exports = (sequelize, DataTypes) => {
         approved_date: {
             type: DataTypes.DATE,
             allowNull: true
+        },
+        cancelled_reason: {
+            type: DataTypes.TEXT,
+            allowNull: true
+        },
+        rejected_date: {
+            type: DataTypes.DATE,
+            allowNull: true
         }
     }, {
         sequelize,

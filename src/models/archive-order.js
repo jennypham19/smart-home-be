@@ -8,6 +8,10 @@ module.exports = (sequelize, DataTypes) => {
                 foreignKey: 'order_id',
                 as: 'ArchivedOrder'
             });
+            ArchiveOrder.belongsTo(models.DeliveryOrder, {
+                foreignKey: 'delivery_order_id',
+                as: 'ArchivedDeliveryOrder'
+            });
             ArchiveOrder.belongsTo(models.User, {
                 foreignKey: 'archived_by',
                 as: 'ArchivedByUser'
@@ -24,7 +28,11 @@ module.exports = (sequelize, DataTypes) => {
         },
         order_id: {
             type: DataTypes.UUID,
-            allowNull: false
+            allowNull: true
+        },
+        delivery_order_id: {
+            type: DataTypes.UUID,
+            allowNull: true
         },
         archived_date: {
             type: DataTypes.DATE,
@@ -40,6 +48,11 @@ module.exports = (sequelize, DataTypes) => {
         },
         note: {
             type: DataTypes.TEXT,
+            allowNull: true
+        },
+        // Loại đơn được lưu trữ: đơn sản xuất / đơn giao nhận
+        type: {
+            type: DataTypes.ENUM('production_order', 'exchange_order'),
             allowNull: true
         },
         status: {

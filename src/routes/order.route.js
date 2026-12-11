@@ -127,6 +127,13 @@ router.patch(
     orderController.handleApprovedByManager
 )
 
+// từ chối đơn bởi quản lý
+router.patch(
+    '/order-rejected-by-manager/:id',
+    validate(orderValidation.rejectedOrderByManager),
+    orderController.handleRejectedByManager
+)
+
 // tiếp nhận đơn hàng 
 router.patch(
     '/order-received-by-pro-employee/:orderId',
@@ -211,4 +218,17 @@ router.get(
     orderController.handleGetTotalOrdersAndExchangeOrdersForDashboard
 )
 
+// Lưu trữ đơn hàng
+router.patch(
+    '/order-archived/:id',
+    validate(orderValidation.archivedOrder),
+    orderController.handleArchivedOrder
+)
+
+// Hủy đơn hàng
+router.patch(
+    '/production-order-cancelled-or-send-approval/:id',
+    validate(orderValidation.cancelledOrder),
+    orderController.handleCancelledOrder
+)
 module.exports = router

@@ -1,12 +1,64 @@
 const { StatusCodes } = require('http-status-codes');
-const { Order, ProductOrder, Product, DeliveryOrder, DeliveryPerson, Recipient, User } = require('../models');
+const { Order, ProductOrder, Product, DeliveryOrder, DeliveryPerson, Recipient, User, ArchiveOrder, CancellationTicket } = require('../models');
 const ApiError = require('../utils/ApiError');
 const { Op, QueryTypes } = require('sequelize');
 const db = require('../models');
 const { broadcast } = require('../config/websocket');
 const productService = require('../services/product.service');
 const { getVnMonthRange, getVnDayRange } = require('../helpers/date');
+const { orderTypes, orderStatus } = require('../utils/constant');
+const order = require('../models/order');
 
+// Map data lấy ra danh sách đơn hàng sản xuất
+const mapDataProductionOrder = (order) => {
+    return {
+        id: order.id,
+        code: order.code,
+        name: order.name,
+        productQuantity: order.product_quantity,
+        process: order.process,
+        status: order.status,
+        createdBy: order.OrderCreatedByUser ? {
+            fullName: order.OrderCreatedByUser.full_name,
+            role: order.OrderCreatedByUser.role
+        } : null,
+        assignedTo: order.OrderAssignedToUser ? {
+            fullName: order.OrderAssignedToUser.full_name,
+            role: order.OrderAssignedToUser.role
+        } : null,
+        approvedBy: order.OrderApprovedByUser ? {
+            fullName: order.OrderApprovedByUser.full_name,
+            role: order.OrderApprovedByUser.role
+        } : null,
+        isOrderShippingCreated: order.is_order_shipping_created,
+        isApproved: order.is_approved,
+        isRejected: order.is_rejected,
+        reasonRejected: order.reason_rejected,
+        isArchived: order.is_archived,
+        packingDate: order.packing_date,
+        createdDate: order.created_date,
+        approvedDate: order.approved_date,
+        note: order.note,
+        cancelledReason: order.cancelled_reason,
+        rejectedDate: order.rejected_date,
+        products: (order.OrderProducts ?? [])
+            .filter((el) => el.order_id === order.id)
+            .map((product) => {
+                return{
+                    id: product.id,
+                    name: product.name,
+                    skuCode: product.sku_code,
+                    quantity: product.quantity,
+                    description: product.description,
+                    isChecked: product.is_checked,
+                    createdAt: product.created_at,
+                    updatedAt: product.updated_at,
+                }
+            }),
+        createdAt: order.created_at,
+        updatedAt: order.updated_at,
+    }
+}
 
 // Lấy mã đơn hàng
 const getNewOrderCode = async() => {
@@ -255,6 +307,19 @@ const emitOrdersUpdatedForDashboard = async() => {
     }
 }
 
+
+// Cập nhật lại dữ liệu mới nhất cho chức năng duyệt sản xuất ở role quản lý
+const emitProductionOrderInRoleManager = async() => {
+    try {
+        broadcast('production-orders-in-role-manager:updated', {
+            type: 'PRODUCTION_ORDERS_IN_ROLE_MANAGER_UPDATED',
+            timestamp: new Date().toISOString()
+        })
+    } catch (error) {
+        console.error("Lỗi khi broadcast production-orders-in-role-manager:updated:  " + error.message)
+    }
+}
+
 // Lấy danh sách đơn hàng + sản phẩm
 const getListOrderWithProduct = async(queryOptions) => {
     try {
@@ -272,11 +337,17 @@ const getListOrderWithProduct = async(queryOptions) => {
         // };
 
         const { count, rows: ordersBD } = await Order.findAndCountAll({
-            // where: whereClause,
+            where: {
+                is_archived: false
+            },
             include: [
                 {
                     model: ProductOrder,
                     as: 'OrderProducts'
+                },
+                {
+                    model: User,
+                    as: 'OrderCreatedByUser'
                 }
             ],
             limit,
@@ -287,32 +358,7 @@ const getListOrderWithProduct = async(queryOptions) => {
         const totalPages = Math.ceil(count/limit);
         const orders = ordersBD.map((order) => {
             const newOrder = order.toJSON();
-            return {
-                id: newOrder.id,
-                code: newOrder.code,
-                name: newOrder.name,
-                productQuantity: newOrder.product_quantity,
-                process: newOrder.process,
-                status: newOrder.status,
-                createdBy: newOrder.created_by,
-                isOrderShippingCreated: newOrder.is_order_shipping_created,
-                products: (newOrder.OrderProducts ?? [])
-                    .filter((el) => el.order_id === newOrder.id)
-                    .map((product) => {
-                        return{
-                            id: product.id,
-                            name: product.name,
-                            skuCode: product.sku_code,
-                            quantity: product.quantity,
-                            description: product.description,
-                            isChecked: product.is_checked,
-                            createdAt: product.created_at,
-                            updatedAt: product.updated_at,
-                        }
-                    }),
-                createdAt: newOrder.created_at,
-                updatedAt: newOrder.updated_at,
-            }
+            return mapDataProductionOrder(newOrder)
         })
         return {
             data: orders,
@@ -327,7 +373,7 @@ const getListOrderWithProduct = async(queryOptions) => {
     }
 }
 
-// Lấy danh sách đơn hàng sản xuất theo ngày hiện tại để phục vụ dashboard (không phân trang)
+// Lấy danh sách đơn hàng sản xuất theo ngày hiện tại để phục vụ dashboard quản lý (không phân trang)
 const getListOrdersForDashboard = async(date) => {
     try {
         // Khoảng thời gian của ngày (theo giờ VN) -> đổi sang instant UTC để query
@@ -342,6 +388,10 @@ const getListOrdersForDashboard = async(date) => {
                 {
                     model: ProductOrder,
                     as: 'OrderProducts'
+                },
+                {
+                    model: User,
+                    as: 'OrderCreatedByUser'
                 }
             ],
             order: [[ 'created_at', 'DESC']],
@@ -377,33 +427,7 @@ const getListOrdersForDashboard = async(date) => {
         // Lấy đơn hàng sản xuất theo ngày hôm nay
         const orders = ordersBD.map((order) => {
             const newOrder = order.toJSON();
-            return {
-                id: newOrder.id,
-                code: newOrder.code,
-                name: newOrder.name,
-                productQuantity: newOrder.product_quantity,
-                process: newOrder.process,
-                status: newOrder.status,
-                createdBy: newOrder.created_by,
-                assignedTo: newOrder.assigned_to,
-                isOrderShippingCreated: newOrder.is_order_shipping_created,
-                products: (newOrder.OrderProducts ?? [])
-                    .filter((el) => el.order_id === newOrder.id)
-                    .map((product) => {
-                        return{
-                            id: product.id,
-                            name: product.name,
-                            skuCode: product.sku_code,
-                            quantity: product.quantity,
-                            description: product.description,
-                            isChecked: product.is_checked,
-                            createdAt: product.created_at,
-                            updatedAt: product.updated_at,
-                        }
-                    }),
-                createdAt: newOrder.created_at,
-                updatedAt: newOrder.updated_at,
-            }
+            return mapDataProductionOrder(newOrder)
         });
 
         // Lấy đơn hàng giao nhận theo ngày hôm nay
@@ -522,7 +546,7 @@ const getTotalOrdersAndExchangeOrdersForDashboard = async(date) => {
     }
 }
 
-// Lấy danh sách đơn hàng + sản phẩm có trạng thái chờ sản xuất
+// Lấy danh sách đơn hàng + sản phẩm có trạng thái đã duyệt
 const getListReceivedOrder = async(queryOptions) => {
     try {
         const { page, limit, searchTerm } = queryOptions;
@@ -541,6 +565,14 @@ const getListReceivedOrder = async(queryOptions) => {
                 {
                     model: ProductOrder,
                     as: 'OrderProducts'
+                },
+                {
+                    model: User,
+                    as: "OrderCreatedByUser"
+                },
+                {
+                    model: User,
+                    as: 'OrderApprovedByUser'
                 }
             ],
             limit,
@@ -551,33 +583,7 @@ const getListReceivedOrder = async(queryOptions) => {
         const totalPages = Math.ceil(count/limit);
         const orders = ordersBD.map((order) => {
             const newOrder = order.toJSON();
-            return {
-                id: newOrder.id,
-                code: newOrder.code,
-                name: newOrder.name,
-                productQuantity: newOrder.product_quantity,
-                process: newOrder.process,
-                status: newOrder.status,
-                createdBy: newOrder.created_by,
-                assignedTo: newOrder.assigned_to,
-                isOrderShippingCreated: newOrder.is_order_shipping_created,
-                products: (newOrder.OrderProducts ?? [])
-                    .filter((el) => el.order_id === newOrder.id)
-                    .map((product) => {
-                        return{
-                            id: product.id,
-                            name: product.name,
-                            skuCode: product.sku_code,
-                            quantity: product.quantity,
-                            description: product.description,
-                            isChecked: product.is_checked,
-                            createdAt: product.created_at,
-                            updatedAt: product.updated_at,
-                        }
-                    }),
-                createdAt: newOrder.created_at,
-                updatedAt: newOrder.updated_at,
-            }
+            return mapDataProductionOrder(newOrder)
         })
         return {
             data: orders,
@@ -603,6 +609,14 @@ const getAllOrders = async() => {
                 {
                     model: ProductOrder,
                     as: 'OrderProducts'
+                },
+                {
+                    model: User,
+                    as: "OrderCreatedByUser"
+                },
+                {
+                    model: User,
+                    as: 'OrderApprovedByUser'
                 }
             ],
             order: [[ 'created_at', 'DESC']],
@@ -610,32 +624,7 @@ const getAllOrders = async() => {
         });
         return orderDB.map((order) => {
             const newOrder = order.toJSON();
-            return {
-                id: newOrder.id,
-                code: newOrder.code,
-                name: newOrder.name,
-                productQuantity: newOrder.product_quantity,
-                process: newOrder.process,
-                status: newOrder.status,
-                createdBy: newOrder.created_by,
-                isOrderShippingCreated: newOrder.is_order_shipping_created,
-                products: (newOrder.OrderProducts ?? [])
-                    .filter((el) => el.order_id === newOrder.id)
-                    .map((product) => {
-                        return{
-                            id: product.id,
-                            name: product.name,
-                            skuCode: product.sku_code,
-                            quantity: product.quantity,
-                            description: product.description,
-                            isChecked: product.is_checked,
-                            createdAt: product.created_at,
-                            updatedAt: product.updated_at,
-                        }
-                    }),
-                createdAt: newOrder.created_at,
-                updatedAt: newOrder.updated_at,
-            }
+            return mapDataProductionOrder(newOrder)
         });
     } catch (error) {
         throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi khi lấy toàn bộ đơn hàng: ' + error.message);
@@ -653,6 +642,10 @@ const getAllOrdersWithStatusPendingManagerApproval = async() => {
                 {
                     model: ProductOrder,
                     as: 'OrderProducts'
+                },
+                {
+                    model: User,
+                    as: 'OrderCreatedByUser'
                 }
             ],
             order: [[ 'created_at', 'DESC']],
@@ -660,32 +653,7 @@ const getAllOrdersWithStatusPendingManagerApproval = async() => {
         });
         return orderDB.map((order) => {
             const newOrder = order.toJSON();
-            return {
-                id: newOrder.id,
-                code: newOrder.code,
-                name: newOrder.name,
-                productQuantity: newOrder.product_quantity,
-                process: newOrder.process,
-                status: newOrder.status,
-                createdBy: newOrder.created_by,
-                isOrderShippingCreated: newOrder.is_order_shipping_created,
-                products: (newOrder.OrderProducts ?? [])
-                    .filter((el) => el.order_id === newOrder.id)
-                    .map((product) => {
-                        return{
-                            id: product.id,
-                            name: product.name,
-                            skuCode: product.sku_code,
-                            quantity: product.quantity,
-                            description: product.description,
-                            isChecked: product.is_checked,
-                            createdAt: product.created_at,
-                            updatedAt: product.updated_at,
-                        }
-                    }),
-                createdAt: newOrder.created_at,
-                updatedAt: newOrder.updated_at,
-            }
+            return mapDataProductionOrder(newOrder)
         });
     } catch (error) {
         throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi khi lấy toàn bộ đơn hàng: ' + error.message);
@@ -719,35 +687,7 @@ const getAllOrdersPaginatedWithStatusPendingManagerApproval = async(queryOptions
         const totalPages = Math.ceil(count/limit);
         const orders = ordersBD.map((order) => {
             const newOrder = order.toJSON();
-            return {
-                id: newOrder.id,
-                code: newOrder.code,
-                name: newOrder.name,
-                productQuantity: newOrder.product_quantity,
-                process: newOrder.process,
-                status: newOrder.status,
-                createdBy: {
-                    fullName: newOrder.OrderCreatedByUser.full_name,
-                    role: newOrder.OrderCreatedByUser.role
-                },
-                isOrderShippingCreated: newOrder.is_order_shipping_created,
-                products: (newOrder.OrderProducts ?? [])
-                    .filter((el) => el.order_id === newOrder.id)
-                    .map((product) => {
-                        return{
-                            id: product.id,
-                            name: product.name,
-                            skuCode: product.sku_code,
-                            quantity: product.quantity,
-                            description: product.description,
-                            isChecked: product.is_checked,
-                            createdAt: product.created_at,
-                            updatedAt: product.updated_at,
-                        }
-                    }),
-                createdAt: newOrder.created_at,
-                updatedAt: newOrder.updated_at,
-            }
+            return mapDataProductionOrder(newOrder)
         });
         return {
             data: orders,
@@ -776,6 +716,18 @@ const getListOrdersForProductionEmployee = async(id) => {
                 {
                     model: ProductOrder,
                     as: 'OrderProducts'
+                },
+                {
+                    model: User,
+                    as: 'OrderCreatedByUser'
+                },
+                {
+                    model: User,
+                    as: 'OrderAssignedToUser'
+                },
+                {
+                    model: User,
+                    as: 'OrderApprovedByUser'
                 }
             ],
             order: [['created_at', 'DESC']],
@@ -785,32 +737,7 @@ const getListOrdersForProductionEmployee = async(id) => {
         // Map về dạng trả ra cho FE
         const mapOrder = (order) => {
             const newOrder = order.toJSON();
-            return {
-                id: newOrder.id,
-                code: newOrder.code,
-                name: newOrder.name,
-                productQuantity: newOrder.product_quantity,
-                process: newOrder.process,
-                status: newOrder.status,
-                createdBy: newOrder.created_by,
-                isOrderShippingCreated: newOrder.is_order_shipping_created,
-                products: (newOrder.OrderProducts ?? [])
-                    .filter((el) => el.order_id === newOrder.id)
-                    .map((product) => {
-                        return {
-                            id: product.id,
-                            name: product.name,
-                            skuCode: product.sku_code,
-                            quantity: product.quantity,
-                            description: product.description,
-                            isChecked: product.is_checked,
-                            createdAt: product.created_at,
-                            updatedAt: product.updated_at,
-                        }
-                    }),
-                createdAt: newOrder.created_at,
-                updatedAt: newOrder.updated_at,
-            }
+            return mapDataProductionOrder(newOrder)
         };
 
         // Nhóm đơn hàng theo từng trạng thái (tương ứng 3 cột trên giao diện)
@@ -872,6 +799,10 @@ const getListOrdersWithStatus = async(queryOptions) => {
                 {
                     model: User,
                     as: 'OrderApprovedByUser'
+                },
+                {
+                    model: User,
+                    as: 'OrderAssignedToUser'
                 }
             ],
             order: [[ 'created_at', 'DESC']],
@@ -880,39 +811,7 @@ const getListOrdersWithStatus = async(queryOptions) => {
         const totalPages = Math.ceil(count/limit);
         const orders = ordersBD.map((order) => {
             const newOrder = order.toJSON();
-            return {
-                id: newOrder.id,
-                code: newOrder.code,
-                name: newOrder.name,
-                productQuantity: newOrder.product_quantity,
-                process: newOrder.process,
-                status: newOrder.status,
-                createdBy: {
-                    fullName: newOrder.OrderCreatedByUser.full_name,
-                    role: newOrder.OrderCreatedByUser.role
-                },
-                approvedBy: {
-                    fullName: newOrder.OrderApprovedByUser.full_name,
-                    role: newOrder.OrderApprovedByUser.role
-                },
-                isOrderShippingCreated: newOrder.is_order_shipping_created,
-                products: (newOrder.OrderProducts ?? [])
-                    .filter((el) => el.order_id === newOrder.id)
-                    .map((product) => {
-                        return{
-                            id: product.id,
-                            name: product.name,
-                            skuCode: product.sku_code,
-                            quantity: product.quantity,
-                            description: product.description,
-                            isChecked: product.is_checked,
-                            createdAt: product.created_at,
-                            updatedAt: product.updated_at,
-                        }
-                    }),
-                createdAt: newOrder.created_at,
-                updatedAt: newOrder.updated_at,
-            }
+            return mapDataProductionOrder(newOrder)
         });
         return {
             data: orders,
@@ -1041,6 +940,18 @@ const getDetailOrderWithProduct = async(id) => {
                 {
                     model: ProductOrder,
                     as: 'OrderProducts'
+                },
+                {
+                    model: User,
+                    as: 'OrderCreatedByUser'
+                },
+                {
+                    model: User,
+                    as: 'OrderAssignedToUser'
+                },
+                {
+                    model: User,
+                    as: 'OrderApprovedByUser'
                 }
             ],
             order: [['created_at', 'DESC']],
@@ -1050,32 +961,7 @@ const getDetailOrderWithProduct = async(id) => {
             throw new(StatusCodes.NOT_FOUND, "Không tồn tại bản ghi này");
         }
         const newOrder = orderDB.toJSON();
-        const order = {
-            id: newOrder.id,
-            code: newOrder.code,
-            name: newOrder.name,
-            productQuantity: newOrder.product_quantity,
-            process: newOrder.process,
-            status: newOrder.status,
-            createdBy: newOrder.created_by,
-            isOrderShippingCreated: newOrder.is_order_shipping_created,
-            products: (newOrder.OrderProducts ?? [])
-                .filter((el) => el.order_id === newOrder.id)
-                .map((product) => {
-                    return {
-                        id: product.id,
-                        name: product.name,
-                        skuCode: product.sku_code,
-                        quantity: product.quantity,
-                        description: product.description,
-                        isChecked: product.is_checked,
-                        createdAt: product.created_at,
-                        updatedAt: product.updated_at,
-                    }
-            }),
-            createdAt: newOrder.created_at,
-            updatedAt: newOrder.updated_at,            
-        }
+        const order = mapDataProductionOrder(newOrder)
         return order
     } catch (error) {
         if(error instanceof ApiError) throw error;
@@ -1222,9 +1108,11 @@ const approvedByManager = async(id, body) => {
         order.status = body.status,
         order.approved_by = body.approvedBy,
         order.is_approved = true
+        order.approved_date = body.approvedDate
         await order.save()        
         await emitOrdersUpdated(order); // danh sách đơn hàng
         await emitOrdersUpdatedForDashboard()
+        await emitProductionOrderInRoleManager();
     } catch (error) {
         if(error instanceof ApiError) throw error;
         throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi xảy ra: ' + error.message);  
@@ -1849,6 +1737,168 @@ const updateDeliveryStatusByStep = async (deliveryOrderId, result) => {
     }
 };
 
+// từ chối đơn bởi quản lý
+const rejectedByManager = async(id, body) => {
+    try {
+        const { approvedBy, reasonRejected, rejectedDate, status, type } = body;
+        if(type === orderTypes.PRODUCTION_ORDER){
+            const order = await Order.findByPk(id);
+            if (!order) throw new ApiError(StatusCodes.NOT_FOUND, 'Không tìm thấy đơn hàng.');
+            order.status = status,
+            order.approved_by = approvedBy,
+            order.is_rejected = true
+            order.rejected_date = rejectedDate
+            order.reason_rejected = reasonRejected;
+            await order.save()      
+            await emitOrdersUpdated(order); // danh sách đơn hàng      
+        }
+        // if(type === orderTypes.EXCHANGE_ORDER){
+
+        // }
+
+        await emitOrdersUpdatedForDashboard()
+        await emitProductionOrderInRoleManager();
+    } catch (error) {
+        if(error instanceof ApiError) throw error;
+        throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi xảy ra: ' + error.message);  
+    }
+}
+
+// Lưu trữ đơn hàng
+const archivedOrder = async(id, body) => {
+    const transaction = await db.sequelize.transaction();
+    try {
+        const { archivedBy, archivedDate, archivedReason, type } = body;
+        const orderDB = await Order.findByPk(id, { transaction });
+        if(!orderDB) throw new ApiError(StatusCodes.NOT_FOUND, 'Không tìm thấy đơn hàng.');
+        await ArchiveOrder.create({
+            order_id: orderDB.id,
+            archived_date: archivedDate,
+            archived_by: archivedBy,
+            archived_reason: archivedReason,
+            type
+        }, { transaction })
+        orderDB.is_archived = true;
+        await orderDB.save({ transaction })
+
+        await transaction.commit();
+
+        await emitOrdersUpdated()
+        await emitProductionOrderInRoleManager();
+    } catch (error) {
+        await transaction.rollback();
+        if(error instanceof ApiError) throw error;
+        throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, "Đã có lỗi xảy ra: " + error.message)
+    }
+}
+
+// Duyệt hủy đơn hàng
+const cancelledOrder = async(id, body) => {
+    const transaction = await db.sequelize.transaction();
+    try {
+        const { cancelledBy, cancelledDate, cancelledReason, type } = body;
+        const orderDB = await Order.findByPk(id, { transaction });
+        if(!orderDB) throw new ApiError(StatusCodes.NOT_FOUND, 'Không tìm thấy đơn hàng.');
+        if(type === orderStatus.PENDING_MANAGER_APPROVAL){
+            orderDB.cancelled_reason = cancelledReason,
+            orderDB.cancelled_by = cancelledBy,
+            orderDB.cancelled_date = cancelledDate,
+            orderDB.status = "cancelled"
+            await orderDB.save({ transaction });
+        }
+
+        if(type === orderStatus.MANAGER_APPROVED){
+            await CancellationTicket.create({
+                order_id: orderDB.id,
+                created_by: cancelledBy,
+                created_date: cancelledDate
+            }, { transaction })
+            orderDB.cancelled_reason = cancelledReason
+            await orderDB.save({ transaction });
+        }
+
+        await transaction.commit();
+
+        await emitOrdersUpdated()
+    } catch (error) {
+        await transaction.rollback();
+        if(error instanceof ApiError) throw error;
+        throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, "Đã có lỗi xảy ra: " + error.message)  
+    }
+}
+
+// Lấy danh sách phiếu yêu cầu huỷ đơn (phân trang) theo trạng thái pending_approval & approved
+const getListCancellationTickets = async(queryOptions = {}) => {
+    try {
+        const page = Number(queryOptions.page) || 1;
+        const limit = Number(queryOptions.limit) || 10;
+        const offset = (page - 1) * limit;
+
+        // Cho phép lọc theo 1 status cụ thể, mặc định lấy cả 2 trạng thái
+        const status = queryOptions.status
+            ? [queryOptions.status]
+            : ['pending_approval', 'approved'];
+
+        const { count, rows } = await CancellationTicket.findAndCountAll({
+            where: { status: { [Op.in]: status } },
+            include: [
+                {
+                    model: Order,
+                    as: 'CancellationOrder',
+                    include: [
+                        { model: ProductOrder, as: 'OrderProducts' },
+                        { model: User, as: 'OrderCreatedByUser' }
+                    ]
+                },
+                { model: User, as: 'CancellationCreatedByUser' },
+                { model: User, as: 'CancellationApprovedByUser' }
+            ],
+            limit,
+            offset,
+            order: [['created_at', 'DESC']],
+            distinct: true
+        });
+
+        const totalPages = Math.ceil(count / limit);
+
+        const data = rows.map((row) => {
+            const ticket = row.toJSON();
+            return {
+                id: ticket.id,
+                orderId: ticket.order_id,
+                status: ticket.status,
+                createdDate: ticket.created_date,
+                approvedDate: ticket.approved_date,
+                createdBy: ticket.CancellationCreatedByUser ? {
+                    id: ticket.CancellationCreatedByUser.id,
+                    fullName: ticket.CancellationCreatedByUser.full_name,
+                    role: ticket.CancellationCreatedByUser.role
+                } : null,
+                approvedBy: ticket.CancellationApprovedByUser ? {
+                    id: ticket.CancellationApprovedByUser.id,
+                    fullName: ticket.CancellationApprovedByUser.full_name,
+                    role: ticket.CancellationApprovedByUser.role
+                } : null,
+                order: ticket.CancellationOrder
+                    ? mapDataProductionOrder(ticket.CancellationOrder)
+                    : null,
+                createdAt: ticket.created_at,
+                updatedAt: ticket.updated_at
+            };
+        });
+
+        return {
+            data,
+            totalPages,
+            currentPage: page,
+            total: count
+        };
+    } catch (error) {
+        if (error instanceof ApiError) throw error;
+        throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi xảy ra: ' + error.message);
+    }
+}
+
 module.exports = {
     getNewOrderCode,
     createOrderWithProduct,
@@ -1880,5 +1930,9 @@ module.exports = {
     updateDeliveryStatusByStep,
     getListExchangeOrdersWithStatus,
     getListOrdersForDashboard,
-    getTotalOrdersAndExchangeOrdersForDashboard
+    getTotalOrdersAndExchangeOrdersForDashboard,
+    rejectedByManager,
+    archivedOrder,
+    cancelledOrder,
+    getListCancellationTickets
 }

@@ -61,10 +61,24 @@ const updateStatusForPendingApprovalOrder = {
     }),
     body: Joi.object().keys({
         status: Joi.string().required(),
-        approvedBy: Joi.string().required()
+        approvedBy: Joi.string().required(),
+        approvedDate: Joi.string().required()
     })
 }
 
+// từ chối đơn hàng
+const rejectedOrderByManager = {
+    params: Joi.object().keys({
+        id: Joi.string().required()
+    }),
+    body: Joi.object().keys({
+        type: Joi.string().required(),
+        status: Joi.string().required(),
+        approvedBy: Joi.string().required(),
+        rejectedDate: Joi.string().required(),
+        reasonRejected: Joi.string().required()
+    })
+}
 // tạo đơn giao nhận
 const createOrderShipping = {
     body: Joi.object().keys({
@@ -133,6 +147,32 @@ const queryOrderForDashboard = {
     })
 }
 
+// Lưu trữ đơn hàng
+const archivedOrder = {
+    params: Joi.object().keys({
+        id: Joi.string().required()
+    }),
+    body: Joi.object().keys({
+        archivedBy: Joi.string().required(),
+        archivedDate: Joi.string().required(),
+        archivedReason: Joi.string().required(),
+        type: Joi.string().required(),
+    })
+}
+
+// hủy đơn hàng
+const cancelledOrder = {
+    params: Joi.object().keys({
+        id: Joi.string().required()
+    }),
+    body: Joi.object().keys({
+        cancelledBy: Joi.string().required(),
+        cancelledDate: Joi.string().required(),
+        cancelledReason: Joi.string().required(),
+        type: Joi.string().required(),
+    })
+}
+
 module.exports = {
     createOrder,
     updateProductChecked,
@@ -143,5 +183,8 @@ module.exports = {
     updateStatusForPendingApprovalOrder,
     queryOrder,
     updateDeliveryStatusByStep,
-    queryOrderForDashboard
+    queryOrderForDashboard,
+    rejectedOrderByManager,
+    archivedOrder,
+    cancelledOrder
 }

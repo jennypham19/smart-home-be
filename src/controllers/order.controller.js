@@ -194,6 +194,24 @@ const handleGetTotalOrdersAndExchangeOrdersForDashboard = catchAsync(async(req, 
     res.status(StatusCodes.OK).send({ success: true, message: "Lấy tổng số lượng đơn hàng thành công", data: total })
 })
 
+// từ chối đơn bởi quản lý
+const handleRejectedByManager = catchAsync(async(req, res) => {
+    await orderService.rejectedByManager(req.params.id, req.body);
+    res.status(StatusCodes.OK).send({ success: true, message: "Từ chối đơn hàng thành công." })
+})
+
+// lưu trữ đơn hàng
+const handleArchivedOrder = catchAsync(async(req, res) => {
+    await orderService.archivedOrder(req.params.id, req.body);
+    res.status(StatusCodes.OK).send({ success: true, message: "Lưu trữ đơn hàng thành công."})
+})
+
+// Duyệt hủy đơn hàng
+const handleCancelledOrder = catchAsync(async(req, res) => {
+    await orderService.cancelledOrder(req.params.id, req.body);
+    res.status(StatusCodes.OK).send({ success: true })
+})
+
 module.exports = {
     handleGenerateOrderCode,
     handleCreateOrderWithProduct,
@@ -224,5 +242,8 @@ module.exports = {
     handleUpdateDeliveryStatusByStep,
     handleGetListExchangeOrdersWithStatus,
     handleGetListOrdersForDashboard,
-    handleGetTotalOrdersAndExchangeOrdersForDashboard
+    handleGetTotalOrdersAndExchangeOrdersForDashboard,
+    handleRejectedByManager,
+    handleArchivedOrder,
+    handleCancelledOrder
 }
