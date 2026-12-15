@@ -173,6 +173,26 @@ const cancelledOrder = {
     })
 }
 
+// Lấy danh sách phiếu yêu cầu huỷ đơn (phân trang) theo trạng thái pending_approval & approved
+const queryCancellationTicketsOptions = {
+    query: Joi.object().keys({
+        page: Joi.number().integer().min(1).default(1),
+        limit: Joi.number().integer().min(1).max(100).default(10),
+        status: Joi.string().optional(),
+    })
+}
+
+// Duyệt hủy đơn hàng bởi quản lý khi đơn hàng ở trạng thái đã duyệt
+const approvedCancellationTicket = {
+    params: Joi.object().keys({
+        id: Joi.string().required()
+    }),
+    body: Joi.object().keys({
+        approvedBy: Joi.string().required(),
+        approvedDate: Joi.string().required()
+    })
+}
+
 module.exports = {
     createOrder,
     updateProductChecked,
@@ -186,5 +206,7 @@ module.exports = {
     queryOrderForDashboard,
     rejectedOrderByManager,
     archivedOrder,
-    cancelledOrder
+    cancelledOrder,
+    queryCancellationTicketsOptions,
+    approvedCancellationTicket
 }

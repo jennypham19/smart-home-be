@@ -1,13 +1,13 @@
 const { StatusCodes } = require('http-status-codes');
 const { Order, ProductOrder, Product, DeliveryOrder, DeliveryPerson, Recipient, User, ArchiveOrder, CancellationTicket } = require('../models');
 const ApiError = require('../utils/ApiError');
-const { Op, QueryTypes } = require('sequelize');
+const { Op, QueryTypes, where } = require('sequelize');
 const db = require('../models');
 const { broadcast } = require('../config/websocket');
 const productService = require('../services/product.service');
 const { getVnMonthRange, getVnDayRange } = require('../helpers/date');
 const { orderTypes, orderStatus } = require('../utils/constant');
-const order = require('../models/order');
+const emitServices = require('./emit.service');
 
 // Map data lấy ra danh sách đơn hàng sản xuất
 const mapDataProductionOrder = (order) => {
@@ -1132,6 +1132,9 @@ const receivedOrderByProEmployee = async(orderId, payload) => {
         if(!orderDB) {
             throw new ApiError(StatusCodes.NOT_FOUND, "Không tồn tại bản ghi nào.")
         }
+        if(orderDB.cancelled_reason){
+            throw new ApiError(StatusCodes.BAD_REQUEST, "Bạn không thể tiếp nhận do đơn hàng đã ở trạng thái yêu cầu hủy.")
+        }
         if(orderDB.assigned_to){
             if(orderDB.assigned_to === payload.userId){
                 throw new ApiError(StatusCodes.BAD_REQUEST, "Đơn hàng này đã được chính bạn tiếp nhận.")
@@ -1899,6 +1902,101 @@ const getListCancellationTickets = async(queryOptions = {}) => {
     }
 }
 
+// Duyệt hủy đơn hàng bởi quản lý khi đơn hàng ở trạng thái đã duyệt
+const approvedCancellationTicketsByManager = async(id, cancellationTicketBody) => {
+    const transaction = await db.sequelize.transaction();
+    try {
+        const { approvedBy, approvedDate } = cancellationTicketBody;
+        const cancellationTicketDB = await CancellationTicket.findByPk(id, { transaction });
+        if(!cancellationTicketDB) {
+            throw new ApiError(StatusCodes.NOT_FOUND, "Không tồn tại bản ghi nào.")
+        }
+        const orderDB = await Order.findByPk(cancellationTicketDB.order_id, { transaction });
+        if(!orderDB) {
+            throw new ApiError(StatusCodes.NOT_FOUND, "Không tồn tại đơn hàng tương ứng.")
+        }
+        cancellationTicketDB.status = "approved";
+        cancellationTicketDB.approved_by = approvedBy;
+        cancellationTicketDB.approved_date = approvedDate;
+
+        orderDB.status = "cancelled";
+
+        await cancellationTicketDB.save({ transaction });
+        await orderDB.save({ transaction });
+
+        await transaction.commit();
+        await emitOrdersUpdated(orderDB);
+        await emitServices.emitCancellationTicketUpdated(cancellationTicketDB)
+    } catch (error) {
+        await transaction.rollback();
+        if(error instanceof ApiError) throw error;
+        throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi xảy ra: ' + error.message);
+    }
+}
+
+// Lấy danh sách đơn lưu trữ ở role nhân viên tạo đơn
+const getArchiveOrderInRoleSaleEmployee = async(queryOptions = {}) => {
+    try {
+        const page = Number(queryOptions.page) || 1;
+        const limit = Number(queryOptions.limit) || 10;
+        const offset = (page - 1) * limit;
+        const whereClause = { };
+        if(queryOptions.searchTerm){
+            whereClause[Op.or] = [
+                { code: { [Op.iLike]: `%${queryOptions.searchTerm}%` }},
+                { name: { [Op.iLike]: `%${queryOptions.searchTerm}%` }}
+            ]
+        };
+
+        const { count, rows: archiveOrdersDB } = await ArchiveOrder.findAndCountAll({
+            include: [
+                {
+                    model: Order,
+                    as: 'ArchivedOrder',
+                    where: whereClause
+                },
+                { model: User, as: 'ArchivedByUser' },
+            ],
+            limit,
+            offset,
+            order: [['created_at', 'DESC']],
+            distinct: true
+        })
+
+        const totalPages = Math.ceil(count / limit);
+        const data = archiveOrdersDB.map((archiveOrderDB) => {
+            const newArchiveOrder = archiveOrderDB.toJSON();
+            return {
+                id: newArchiveOrder.id,
+                order: newArchiveOrder.ArchivedOrder ? {
+                    code: newArchiveOrder.ArchivedOrder.code,
+                    name: newArchiveOrder.ArchivedOrder.name,
+                    productQuantity: newArchiveOrder.ArchivedOrder.product_quantity
+                } : null,
+                archivedDate: newArchiveOrder.archived_date,
+                archiveBy: newArchiveOrder.ArchivedByUser ? {
+                    fullName: newArchiveOrder.ArchivedByUser.full_name,
+                    role: newArchiveOrder.ArchivedByUser.role
+                } : null,
+                archivedReason: newArchiveOrder.archived_reason,
+                note: newArchiveOrder.note,
+                type: newArchiveOrder.type,
+                status: newArchiveOrder.status,
+                createdAt: newArchiveOrder.created_at,
+                updatedAt: newArchiveOrder.updated_at
+            }
+        })
+        return {
+            data,
+            totalPages,
+            currentPage: page,
+            total: count
+        };
+    } catch (error) {
+        if (error instanceof ApiError) throw error;
+        throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi xảy ra: ' + error.message);  
+    }
+}
 module.exports = {
     getNewOrderCode,
     createOrderWithProduct,
@@ -1934,5 +2032,7 @@ module.exports = {
     rejectedByManager,
     archivedOrder,
     cancelledOrder,
-    getListCancellationTickets
+    getListCancellationTickets,
+    approvedCancellationTicketsByManager,
+    getArchiveOrderInRoleSaleEmployee
 }

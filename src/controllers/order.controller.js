@@ -212,6 +212,25 @@ const handleCancelledOrder = catchAsync(async(req, res) => {
     res.status(StatusCodes.OK).send({ success: true })
 })
 
+// Lấy danh sách phiếu yêu cầu huỷ đơn (phân trang) theo trạng thái pending_approval & approved
+const handleGetListCancellationTickets = catchAsync(async(req, res) => {
+    const queryOptions = pick(req.query, ['page', 'limit', 'status']);
+    const cancellationTickets = await orderService.getListCancellationTickets(queryOptions);    
+    res.status(StatusCodes.OK).send({ success: true, message: "Lấy danh sách đơn hàng thành công", data: cancellationTickets })
+})
+
+// Duyệt hủy đơn hàng bởi quản lý khi đơn hàng ở trạng thái đã duyệt
+const handleApprovedCancellationTicketsByManager = catchAsync(async(req, res) => {
+    await orderService.approvedCancellationTicketsByManager(req.params.id, req.body);
+    res.status(StatusCodes.OK).send({ success: true, message: "Duyệt hủy đơn thành công."})
+})
+
+// Lấy danh sách đơn lưu trữ ở role nhân viên tạo đơn
+const handleGetArchiveOrderInRoleSaleEmployee = catchAsync(async(req, res) => {
+    const queryOptions = pick(req.query, ['page', 'limit', 'searchTerm']);
+    const archiveOrders = await orderService.getArchiveOrderInRoleSaleEmployee(queryOptions);
+    res.status(StatusCodes.OK).send({ success: true, message: "Lấy danh sách đơn lưu trữ thành công", data: archiveOrders})
+})
 module.exports = {
     handleGenerateOrderCode,
     handleCreateOrderWithProduct,
@@ -245,5 +264,8 @@ module.exports = {
     handleGetTotalOrdersAndExchangeOrdersForDashboard,
     handleRejectedByManager,
     handleArchivedOrder,
-    handleCancelledOrder
+    handleCancelledOrder,
+    handleGetListCancellationTickets,
+    handleApprovedCancellationTicketsByManager,
+    handleGetArchiveOrderInRoleSaleEmployee
 }
