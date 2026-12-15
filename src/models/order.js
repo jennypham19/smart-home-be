@@ -16,6 +16,14 @@ module.exports = (sequelize, DataTypes) => {
                 foreignKey: 'approved_by',
                 as: 'OrderApprovedByUser'
             });
+            Order.belongsTo(models.User, {
+                foreignKey: 'archived_by',
+                as: 'OrderArchivedByUser'
+            });
+            Order.belongsTo(models.User, {
+                foreignKey: 'cancelled_by',
+                as: 'OrderCancelledByUser'
+            })
             Order.hasMany(models.ProductOrder, {
                 foreignKey: 'order_id',
                 as: 'OrderProducts'
@@ -23,6 +31,10 @@ module.exports = (sequelize, DataTypes) => {
             Order.hasOne(models.DeliveryOrder, {
                 foreignKey: 'order_id',
                 as: 'OrderOfDelivery'
+            })
+            Order.hasOne(models.CancellationTicket, {
+                foreignKey: 'order_id',
+                as: "OrderCancellation"
             })
         }
     }
@@ -61,9 +73,10 @@ module.exports = (sequelize, DataTypes) => {
             7. Chờ quản lý duyệt: pending_manager_approval
             8. Quản lý duyệt: manager_approved
             9. Quản lý từ chối: manager_rejected
+            10. Đã huỷ: cancelled
         */
         status: {
-            type: DataTypes.ENUM('pending_production', 'in_production', 'production_completed', 'pending_approval', 'approved', 'rejected', 'pending_manager_approval', 'manager_approved', 'manager_rejected'),
+            type: DataTypes.ENUM('pending_production', 'in_production', 'production_completed', 'pending_approval', 'approved', 'rejected', 'pending_manager_approval', 'manager_approved', 'manager_rejected', 'cancelled'),
             defaultValue: 'pending_production'
         },
         created_by: {
@@ -92,6 +105,54 @@ module.exports = (sequelize, DataTypes) => {
         },
         reason_rejected: {
             type: DataTypes.TEXT,
+            allowNull: true
+        },
+        is_archived: {
+            type: DataTypes.BOOLEAN,
+            defaultValue: false
+        },
+        packing_date: {
+            type: DataTypes.DATE,
+            allowNull: true
+        },
+        created_date: {
+            type: DataTypes.DATE,
+            allowNull: true
+        },
+        approved_date: {
+            type: DataTypes.DATE,
+            allowNull: true
+        },
+        note: {
+            type: DataTypes.TEXT,
+            allowNull: true
+        },
+        cancelled_reason: {
+            type: DataTypes.TEXT,
+            allowNull: true
+        },
+        rejected_date: {
+            type: DataTypes.DATE,
+            allowNull: true
+        },
+        archived_reason: {
+            type: DataTypes.TEXT,
+            allowNull: true
+        },
+        archived_by: {
+            type: DataTypes.UUID,
+            allowNull: true
+        },
+        archived_date: {
+            type: DataTypes.DATE,
+            allowNull: true
+        },
+        cancelled_by: {
+            type: DataTypes.UUID,
+            allowNull: true
+        },
+        cancelled_date: {
+            type: DataTypes.DATE,
             allowNull: true
         }
     }, {

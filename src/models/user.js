@@ -16,6 +16,14 @@ module.exports = (sequelize, DataTypes) => {
                 foreignKey: 'approved_by',
                 as: 'UserApprovedOrder'
             })
+            User.hasMany(models.Order, {
+                foreignKey: 'archived_by',
+                as: 'UserArchivedOrder'
+            })
+            User.hasMany(models.Order, {
+                foreignKey: 'cancelled_by',
+                as: 'UserCancelledOrder'
+            })
             User.hasMany(models.DeliveryOrder, {
                 foreignKey: 'created_by',
                 as: 'UserCreatedDeliveryOrder'
@@ -27,6 +35,14 @@ module.exports = (sequelize, DataTypes) => {
             User.hasMany(models.DeliveryOrder, {
                 foreignKey: 'assigned_to',
                 as: 'UserAssignedDeliveryOrder'
+            })
+            User.hasMany(models.CancellationTicket, {
+                foreignKey: 'created_by',
+                as: 'UserCreatedCancellation'
+            })
+            User.hasMany(models.CancellationTicket, {
+                foreignKey: 'approved_by',
+                as: 'UserApprovedCancellation'
             })
         }
     }

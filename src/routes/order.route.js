@@ -127,6 +127,13 @@ router.patch(
     orderController.handleApprovedByManager
 )
 
+// từ chối đơn bởi quản lý
+router.patch(
+    '/order-rejected-by-manager/:id',
+    validate(orderValidation.rejectedOrderByManager),
+    orderController.handleRejectedByManager
+)
+
 // tiếp nhận đơn hàng 
 router.patch(
     '/order-received-by-pro-employee/:orderId',
@@ -211,4 +218,38 @@ router.get(
     orderController.handleGetTotalOrdersAndExchangeOrdersForDashboard
 )
 
+// Lưu trữ đơn hàng
+router.patch(
+    '/order-archived/:id',
+    validate(orderValidation.archivedOrder),
+    orderController.handleArchivedOrder
+)
+
+// Hủy đơn hàng
+router.patch(
+    '/production-order-cancelled-or-send-approval/:id',
+    validate(orderValidation.cancelledOrder),
+    orderController.handleCancelledOrder
+)
+
+// Lấy danh sách phiếu yêu cầu huỷ đơn (phân trang) theo trạng thái pending_approval & approved
+router.get(
+    '/list-cancellation-tickets',
+    validate(orderValidation.queryCancellationTicketsOptions),
+    orderController.handleGetListCancellationTickets
+)
+
+// Duyệt hủy đơn hàng bởi quản lý khi đơn hàng ở trạng thái đã duyệt
+router.patch(
+    '/cancellation-ticket-approved-by-manager/:id',
+    validate(orderValidation.approvedCancellationTicket),
+    orderController.handleApprovedCancellationTicketsByManager
+)
+
+// Lấy danh sách đơn lưu trữ ở role nhân viên tạo đơn
+router.get(
+    '/list-archive-orders',
+    validate(baseValidation.queryOptions),
+    orderController.handleGetArchiveOrderInRoleSaleEmployee
+)
 module.exports = router
