@@ -27,10 +27,10 @@ const handleCreateOrderShipping = catchAsync(async(req, res) => {
     res.status(StatusCodes.CREATED).send({ success: true, message: "Tạo đơn hàng giao nhận thành công"})
 })
 
-// Lấy danh sách đơn hàng
+// Lấy danh sách đơn hàng sản xuất
 const handleGetListOrders = catchAsync(async(req, res) => {
     const queryOptions = pick(req.query, ['page', 'limit', 'searchTerm']);
-    const orders = await orderService.getListOrderWithProduct(queryOptions);    
+    const orders = await orderService.getListOrderWithProduct(req.params.id, queryOptions);    
     res.status(StatusCodes.OK).send({ success: true, message: "Lấy danh sách đơn hàng thành công", data: orders })
 })
 

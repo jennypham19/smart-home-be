@@ -38,9 +38,9 @@ router.put(
     orderController.handleUpdateOrderWithProduct
 )
 
-// Lấy danh sách đơn hàng
+// Lấy danh sách đơn hàng sản xuất
 router.get(
-    '/list-orders-with-products',
+    '/list-orders-with-products/:id',
     validate(baseValidation.queryOptions),
     orderController.handleGetListOrders
 )
