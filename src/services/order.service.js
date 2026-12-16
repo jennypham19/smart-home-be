@@ -106,6 +106,7 @@ const createOrderWithProduct = async(orderBody) => {
         }
         await transaction.commit();
 
+        await emitOrdersUpdated(order);
         await emitAllOrderUpdated();
         await emitOrdersUpdatedForDashboard()
     } catch (error) {
@@ -321,24 +322,25 @@ const emitProductionOrderInRoleManager = async() => {
 }
 
 // Lấy danh sách đơn hàng + sản phẩm
-const getListOrderWithProduct = async(queryOptions) => {
+const getListOrderWithProduct = async(id, queryOptions) => {
     try {
         const { page, limit, searchTerm } = queryOptions;
         const offset = (page - 1) * limit;
-        // const whereClause = { is_deleted: 1};
+        const whereClause = { created_by: id };
         // if(role && role !== 'all'){
         //     whereClause.role = role;
         // }
-        // if(searchTerm){
-        //     whereClause[Op.or] = [
-        //         { full_name: { [Op.iLike]: `%${searchTerm}%` }},
-        //         { account: { [Op.iLike]: `%${searchTerm}%` }}
-        //     ]
-        // };
+        if(searchTerm){
+            whereClause[Op.or] = [
+                { code: { [Op.iLike]: `%${searchTerm}%` }},
+                { name: { [Op.iLike]: `%${searchTerm}%` }}
+            ]
+        };
 
         const { count, rows: ordersBD } = await Order.findAndCountAll({
             where: {
-                is_archived: false
+                is_archived: false,
+                is_actived: true
             },
             include: [
                 {
@@ -551,7 +553,7 @@ const getListReceivedOrder = async(queryOptions) => {
     try {
         const { page, limit, searchTerm } = queryOptions;
         const offset = (page - 1) * limit;
-        const whereClause = { status:  'manager_approved' };
+        const whereClause = { status:  'manager_approved', is_actived: true };
         if(searchTerm){
             whereClause[Op.or] = [
                 { code: { [Op.iLike]: `%${searchTerm}%` }},
@@ -1149,6 +1151,7 @@ const receivedOrderByProEmployee = async(orderId, payload) => {
             await orderDB.save()
         }
 
+        await emitOrdersUpdated(orderDB)
         await emitProductionOrdersUpdated(orderDB.assigned_to);           // màn hình 3 cột (process/status)
     } catch (error) {
         if(error instanceof ApiError) throw error;
@@ -1291,7 +1294,7 @@ const getListExchangeOrders = async(queryOptions) => {
     try {
         const { page, limit, searchTerm, status } = queryOptions;
         const offset = (page - 1) * limit;  
-        const whereClause = {};
+        const whereClause = { is_actived: true };
         if(status && status !== 'all'){
             whereClause.delivery_status = status;
         }
@@ -1617,6 +1620,7 @@ const approvedExchangeOrderByManager = async(id, body) => {
         const exchangeOrder = await DeliveryOrder.findByPk(id);
         exchangeOrder.delivery_status = body.status,
         exchangeOrder.approved_by = body.approvedBy,
+        exchangeOrder.approved_date = body.approvedDate
         exchangeOrder.is_approved = true
         await exchangeOrder.save();
         await emitOrdersUpdatedForDashboard()        

@@ -154,6 +154,10 @@ module.exports = (sequelize, DataTypes) => {
         cancelled_date: {
             type: DataTypes.DATE,
             allowNull: true
+        },
+        is_actived: {
+            type: DataTypes.BOOLEAN,
+            defaultValue: true
         }
     }, {
         sequelize,

@@ -141,6 +141,10 @@ module.exports = (sequelize, DataTypes) => {
         rejected_date: {
             type: DataTypes.DATE,
             allowNull: true
+        },
+        is_actived: {
+            type: DataTypes.BOOLEAN,
+            defaultValue: true
         }
     }, {
         sequelize,

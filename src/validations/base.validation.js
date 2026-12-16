@@ -9,6 +9,18 @@ const queryOptions = {
     })
 }
 
+const queryOptionsWithId = {
+    params: Joi.object().keys({
+        id: Joi.string().required()
+    }),
+    query: Joi.object().keys({
+        page: Joi.number().integer().min(1).default(1),
+        limit: Joi.number().integer().min(1).max(100).default(10),
+        id: Joi.string().optional(),
+        searchTerm: Joi.string().optional(),
+    })
+}
+
 const queryOption = {
     params: Joi.object().keys({
         id: Joi.string().required()
@@ -17,5 +29,6 @@ const queryOption = {
 
 module.exports = {
     queryOptions,
-    queryOption
+    queryOption,
+    queryOptionsWithId
 }
