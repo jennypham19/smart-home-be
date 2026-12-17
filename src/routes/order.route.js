@@ -66,6 +66,13 @@ router.get(
     orderController.handleListOrdersForProductionEmployee
 )
 
+// Lấy danh sách đơn hàng cho nhân viên sản xuất theo 1 trạng thái (table) - phân trang + tìm kiếm
+router.get(
+    '/orders-for-production-employee-by-status/:id',
+    validate(orderValidation.queryOrdersForProductionEmployeeByStatus),
+    orderController.handleGetOrdersForProductionEmployeeByStatus
+)
+
 // Lấy toàn bộ đơn hàng theo trạng thái pending_manager_approval cho role quản lý (không phân trang)
 router.get(
     '/orders-with-status-pending-manager-approval',

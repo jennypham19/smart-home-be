@@ -10,6 +10,16 @@ const emitCancellationTicketUpdated = async(cancellationTicket) => {
     }
 }
 
+const emitListOrderForProductionEmployeeByStatus = async(id) => {
+    try {
+        const list = { type: 'LIST_ORDER_BY_STATUS_UPDATED', assignedId: id || null, timestamp: new Date().toISOString() };
+        broadcast('list_order_by_status:updated', list);
+    } catch (error) {
+        // Không để lỗi broadcast làm hỏng luồng chính (đơn đã được tạo thành công) 
+        console.error('Lỗi khi broadcast cancellation_tickets:updated: ' + error.message);
+    }
+}
 module.exports = {
-    emitCancellationTicketUpdated
+    emitCancellationTicketUpdated,
+    emitListOrderForProductionEmployeeByStatus
 }

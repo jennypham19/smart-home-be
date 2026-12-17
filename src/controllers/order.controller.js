@@ -54,6 +54,13 @@ const handleListOrdersForProductionEmployee = catchAsync(async(req, res) => {
     res.status(StatusCodes.OK).send({ success: true, message: 'Lấy danh sách thành công', data: list})
 })
 
+// Lấy danh sách đơn hàng cho nhân viên sản xuất theo 1 trạng thái (table) - phân trang + tìm kiếm
+const handleGetOrdersForProductionEmployeeByStatus = catchAsync(async(req, res) => {
+    const { status, page, limit, searchTerm } = req.query;
+    const list = await orderService.getOrdersForProductionEmployeeByStatus(req.params.id, { status, page, limit, searchTerm });
+    res.status(StatusCodes.OK).send({ success: true, message: 'Lấy danh sách thành công', data: list})
+})
+
 // Lấy danh sách chi tiết đơn hàng
 const handleGetDetailOrderWithProducts = catchAsync(async(req, res) => {
     const order = await orderService.getDetailOrderWithProduct(req.params.id);
@@ -236,6 +243,7 @@ module.exports = {
     handleCreateOrderWithProduct,
     handleGetListOrders,
     handleListOrdersForProductionEmployee,
+    handleGetOrdersForProductionEmployeeByStatus,
     handleGetDetailOrderWithProducts,
     handleUpdateProductChecked,
     handleUpdateStatusForCompletedOrder,
