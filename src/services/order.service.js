@@ -324,15 +324,16 @@ const emitProductionOrderInRoleManager = async() => {
 // Lấy danh sách đơn hàng + sản phẩm
 const getListOrderWithProduct = async(id, queryOptions) => {
     try {
-        const { searchTerm } = queryOptions;
+        const { searchTerm, status } = queryOptions;
         const page = Number(queryOptions.page) || 1; 
         const limit = Number(queryOptions.limit) || 10;
 
         const offset = (page - 1) * limit;
         const whereClause = { created_by: id };
-        // if(role && role !== 'all'){
-        //     whereClause.role = role;
-        // }
+        if(status && status !== 'all'){
+            whereClause.status = status;
+        }
+        
         if(searchTerm){
             whereClause[Op.or] = [
                 { code: { [Op.iLike]: `%${searchTerm}%` }},
@@ -555,7 +556,9 @@ const getTotalOrdersAndExchangeOrdersForDashboard = async(date) => {
 // Lấy danh sách đơn hàng + sản phẩm có trạng thái đã duyệt
 const getListReceivedOrder = async(queryOptions) => {
     try {
-        const { page, limit, searchTerm } = queryOptions;
+        const { searchTerm } = queryOptions;
+        const page = Number(queryOptions.page) || 1; 
+        const limit = Number(queryOptions.limit) || 10;
         const offset = (page - 1) * limit;
         const whereClause = { status:  'manager_approved', is_actived: true };
         if(searchTerm){
@@ -669,7 +672,10 @@ const getAllOrdersWithStatusPendingManagerApproval = async() => {
 // Lấy toàn bộ đơn hàng theo trạng thái pending_manager_approval cho role quản lý (Có phân trang)
 const getAllOrdersPaginatedWithStatusPendingManagerApproval = async(queryOptions) => {
     try {
-        const { page, limit, searchTerm } = queryOptions;
+        const { searchTerm } = queryOptions;
+        const page = Number(queryOptions.page) || 1; 
+        const limit = Number(queryOptions.limit) || 10;
+
         const offset = (page - 1) * limit;
         const { count, rows: ordersBD } = await Order.findAndCountAll({
             where: {
@@ -844,7 +850,10 @@ const getOrdersForProductionEmployeeByStatus = async(id, queryOptions = {}) => {
 // Lấy danh sách đơn hàng sản xuất theo trạng thái đã duyệt, chờ sản xuất, đang sản xuất, đã sản xuất, bị từ chối
 const getListOrdersWithStatus = async(queryOptions) => {
     try {
-        const { page, limit, searchTerm, status } = queryOptions;
+        const { searchTerm, status } = queryOptions;
+        const page = Number(queryOptions.page) || 1; 
+        const limit = Number(queryOptions.limit) || 10;
+
         const offset = (page - 1) * limit;
         const orderStatuses = ['manager_approved', 'pending_production', 'in_production', 'production_completed', 'manager_rejected'];
         const whereClause = { status: { [Op.in]: orderStatuses } };
@@ -902,7 +911,10 @@ const getListOrdersWithStatus = async(queryOptions) => {
 
 const getListExchangeOrdersWithStatus = async(queryOptions) => {
     try {
-        const { page, limit, searchTerm, status } = queryOptions;
+        const { searchTerm, status } = queryOptions;
+        const page = Number(queryOptions.page) || 1; 
+        const limit = Number(queryOptions.limit) || 10;
+
         const offset = (page - 1) * limit;  
         const orderStatuses = ['manager_approved', 'awaiting_pickup', 'picked_up', 'out_for_delivery', 'delivered', 'delivery_failed', 'rejected', 'manager_rejected'];
         const whereClause = { delivery_status: { [Op.in]: orderStatuses } };
@@ -1263,7 +1275,10 @@ const deleteOrder = async(id) => {
 // Lấy danh sách đơn hàng giao nhận ở trạng thái pending_approval (Chờ phê duyệt)
 const getListExchangeOrderWithPendingApproval = async(queryOptions) => {
     try {
-        const { page, limit, searchTerm } = queryOptions;
+        const { searchTerm } = queryOptions;
+        const page = Number(queryOptions.page) || 1; 
+        const limit = Number(queryOptions.limit) || 10;
+
         const offset = (page - 1) * limit;  
         const whereClause = { delivery_status:  'pending_approval' };
         if(searchTerm){
@@ -1364,11 +1379,14 @@ const getListExchangeOrderWithPendingApproval = async(queryOptions) => {
 }
 
 // Lấy danh sách đơn hàng giao nhận
-const getListExchangeOrders = async(queryOptions) => {
+const getListExchangeOrders = async(id, queryOptions) => {
     try {
-        const { page, limit, searchTerm, status } = queryOptions;
+        const { searchTerm, status } = queryOptions;
+        const page = Number(queryOptions.page) || 1; 
+        const limit = Number(queryOptions.limit) || 10;
+
         const offset = (page - 1) * limit;  
-        const whereClause = { is_actived: true };
+        const whereClause = { is_actived: true, created_by: id };
         if(status && status !== 'all'){
             whereClause.delivery_status = status;
         }

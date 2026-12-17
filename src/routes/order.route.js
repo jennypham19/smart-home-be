@@ -41,7 +41,7 @@ router.put(
 // Lấy danh sách đơn hàng sản xuất
 router.get(
     '/list-orders-with-products/:id',
-    validate(baseValidation.queryOptions),
+    validate(baseValidation.queryOptionsWithId),
     orderController.handleGetListOrders
 )
 
@@ -171,8 +171,8 @@ router.get(
 
 // Lấy danh sách đơn hàng giao nhận
 router.get(
-    '/exchange-orders',
-    validate(orderValidation.queryOrder),
+    '/exchange-orders/:id',
+    validate(baseValidation.queryOptionsWithId),
     orderController.handleGetListExchangeOrders
 )
 

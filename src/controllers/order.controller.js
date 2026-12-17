@@ -29,7 +29,7 @@ const handleCreateOrderShipping = catchAsync(async(req, res) => {
 
 // Lấy danh sách đơn hàng sản xuất
 const handleGetListOrders = catchAsync(async(req, res) => {
-    const queryOptions = pick(req.query, ['page', 'limit', 'searchTerm']);
+    const queryOptions = pick(req.query, ['page', 'limit', 'searchTerm', 'status']);
     const orders = await orderService.getListOrderWithProduct(req.params.id, queryOptions);    
     res.status(StatusCodes.OK).send({ success: true, message: "Lấy danh sách đơn hàng thành công", data: orders })
 })
@@ -150,7 +150,7 @@ const handleGetListExchangeOrderWithPendingApproval= catchAsync(async(req, res) 
 // Lấy danh sách đơn hàng giao nhận
 const handleGetListExchangeOrders = catchAsync(async(req, res) => {
     const queryOptions = pick(req.query, ['page', 'limit', 'searchTerm', 'status']);
-    const orders = await orderService.getListExchangeOrders(queryOptions);    
+    const orders = await orderService.getListExchangeOrders(req.params.id, queryOptions);    
     res.status(StatusCodes.OK).send({ success: true, message: "Lấy danh sách đơn hàng thành công", data: orders })
 })
 
