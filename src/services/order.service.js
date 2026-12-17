@@ -324,7 +324,10 @@ const emitProductionOrderInRoleManager = async() => {
 // Lấy danh sách đơn hàng + sản phẩm
 const getListOrderWithProduct = async(id, queryOptions) => {
     try {
-        const { page, limit, searchTerm } = queryOptions;
+        const { searchTerm } = queryOptions;
+        const page = Number(queryOptions.page) || 1; 
+        const limit = Number(queryOptions.limit) || 10;
+
         const offset = (page - 1) * limit;
         const whereClause = { created_by: id };
         // if(role && role !== 'all'){
@@ -339,6 +342,7 @@ const getListOrderWithProduct = async(id, queryOptions) => {
 
         const { count, rows: ordersBD } = await Order.findAndCountAll({
             where: {
+                ...whereClause,
                 is_archived: false,
                 is_actived: true
             },
@@ -769,6 +773,74 @@ const getListOrdersForProductionEmployee = async(id) => {
     }
 }
 
+// Lấy danh sách đơn hàng cho nhân viên sản xuất theo 1 trạng thái (table) - có phân trang + tìm kiếm
+// Dùng khi bấm "Xem tất cả" ở từng cột kanban
+const getOrdersForProductionEmployeeByStatus = async(id, queryOptions = {}) => {
+    try {
+        const { status, searchTerm } = queryOptions;
+        const page = Number(queryOptions.page) || 1;
+        const limit = Number(queryOptions.limit) || 10;
+        const offset = (page - 1) * limit;
+
+        // Chỉ chấp nhận đúng 1 trong 3 trạng thái sản xuất
+        const productionStatuses = ['pending_production', 'in_production', 'production_completed'];
+        if(!status || !productionStatuses.includes(status)){
+            throw new ApiError(StatusCodes.BAD_REQUEST, 'Trạng thái không hợp lệ. Chỉ chấp nhận: ' + productionStatuses.join(', '));
+        }
+
+        // Điều kiện lọc: đơn được giao cho nhân viên + đúng trạng thái
+        const whereClause = {
+            status,
+            assigned_to: id
+        };
+        if(searchTerm){
+            whereClause[Op.or] = [
+                { code: { [Op.iLike]: `%${searchTerm}%` } },
+                { name: { [Op.iLike]: `%${searchTerm}%` } }
+            ];
+        }
+
+        const { count, rows: ordersBD } = await Order.findAndCountAll({
+            where: whereClause,
+            include: [
+                {
+                    model: ProductOrder,
+                    as: 'OrderProducts'
+                },
+                {
+                    model: User,
+                    as: 'OrderCreatedByUser'
+                },
+                {
+                    model: User,
+                    as: 'OrderAssignedToUser'
+                },
+                {
+                    model: User,
+                    as: 'OrderApprovedByUser'
+                }
+            ],
+            limit,
+            offset,
+            order: [['created_at', 'DESC']],
+            distinct: true
+        });
+
+        const totalPages = Math.ceil(count / limit);
+        const data = ordersBD.map((order) => mapDataProductionOrder(order.toJSON()));
+
+        return {
+            data,
+            totalPages,
+            currentPage: page,
+            total: count
+        };
+    } catch (error) {
+        if(error instanceof ApiError) throw error;
+        throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, 'Đã có lỗi khi lấy ra danh sách đơn hàng cho nhân viên sản xuất: ' + error.message);
+    }
+}
+
 // Lấy danh sách đơn hàng sản xuất theo trạng thái đã duyệt, chờ sản xuất, đang sản xuất, đã sản xuất, bị từ chối
 const getListOrdersWithStatus = async(queryOptions) => {
     try {
@@ -1037,6 +1109,7 @@ const updateProductChecked = async(productOrderId, isChecked) => {
 
         // 6. Broadcast sau khi commit để client nhận dữ liệu mới nhất
         await emitProductionOrdersUpdated(order.assigned_to);           // màn hình 3 cột (process/status)
+        await emitServices.emitListOrderForProductionEmployeeByStatus(order.assigned_to) // màn danh sách đơn hàng theo trạng thái của role nhân viên sản xuất
         await productService.emitAmountProductUpdated(); // danh sách tồn kho (amount)
         await emitOrdersUpdated(order); // danh sách đơn hàng
 
@@ -1056,6 +1129,7 @@ const updateStatusForOrderCompleted = async(id, status) => {
         order.status = status,
         await order.save()
         await emitProductionOrdersUpdated(order.assigned_to);           // màn hình 3 cột (process/status)
+        await emitServices.emitListOrderForProductionEmployeeByStatus(order.assigned_to)
         await emitOrdersUpdated(order); // danh sách đơn hàng
     } catch (error) {
         if(error instanceof ApiError) throw error;
@@ -2006,6 +2080,7 @@ module.exports = {
     createOrderWithProduct,
     getListOrderWithProduct,
     getListOrdersForProductionEmployee,
+    getOrdersForProductionEmployeeByStatus,
     emitProductionOrdersUpdated,
     getDetailOrderWithProduct,
     updateProductChecked,

@@ -193,6 +193,19 @@ const approvedCancellationTicket = {
     })
 }
 
+// Lấy danh sách đơn hàng cho nhân viên sản xuất theo 1 trạng thái (table) - phân trang + tìm kiếm
+const queryOrdersForProductionEmployeeByStatus = {
+    params: Joi.object().keys({
+        id: Joi.string().required()
+    }),
+    query: Joi.object().keys({
+        status: Joi.string().valid('pending_production', 'in_production', 'production_completed').required(),
+        page: Joi.number().integer().min(1).default(1),
+        limit: Joi.number().integer().min(1).max(100).default(10),
+        searchTerm: Joi.string().allow('').optional()
+    })
+}
+
 module.exports = {
     createOrder,
     updateProductChecked,
@@ -208,5 +221,6 @@ module.exports = {
     archivedOrder,
     cancelledOrder,
     queryCancellationTicketsOptions,
-    approvedCancellationTicket
+    approvedCancellationTicket,
+    queryOrdersForProductionEmployeeByStatus
 }
