@@ -16,8 +16,8 @@ const queryOptionsWithId = {
     query: Joi.object().keys({
         page: Joi.number().integer().min(1).default(1),
         limit: Joi.number().integer().min(1).max(100).default(10),
-        id: Joi.string().optional(),
         searchTerm: Joi.string().optional(),
+        status: Joi.string().optional()
     })
 }
 
