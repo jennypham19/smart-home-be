@@ -33,10 +33,17 @@ const handleUpdateProduct = catchAsync(async(req, res) => {
     await productService.updateProduct(req.params.id, req.body);
     res.status(StatusCodes.OK).send({ success: true, message: "Chỉnh sửa sản phẩm thành công."})
 })
+
+// Thêm mới danh mục
+const handleCreateCategory = catchAsync(async(req, res) => {
+    await productService.createCategory(req.body);
+    res.status(StatusCodes.CREATED).send({ success: true, message: "Thêm mới danh mục thành công."})
+})
 module.exports = {
     createProduct,
     getListProducts,
     handleGetAllProducts,
     handleDeleteProduct,
-    handleUpdateProduct
+    handleUpdateProduct,
+    handleCreateCategory
 }

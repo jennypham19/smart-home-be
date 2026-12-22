@@ -1,8 +1,9 @@
 const { StatusCodes } = require('http-status-codes');
-const { Product, ProductOrder } = require('../models');
+const { Product, ProductOrder, Category } = require('../models');
 const ApiError = require('../utils/ApiError');
 const { Op } = require('sequelize');
 const { broadcast } = require('../config/websocket');
+const { getPagination } = require('../helpers/pagination');
 
 // Lấy chi tiết product theo id
 const getProductById = async(id) => {
@@ -165,11 +166,40 @@ const updateProduct = async(id, productBody) => {
     }
 }
 
+// Thêm mới danh mục
+const createCategory = async(categoryBody) => {
+    try {
+        const { name, parentId, color, icon, description } = categoryBody;
+        await Category.create({
+            name, description, parent_id: parentId, color, icon
+        })
+    } catch (error) {
+        if(error instanceof ApiError) throw error;
+        throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, "Đã có lỗi xảy ra: " + error.message)
+    }
+}
+
+// Lấy danh sách danh mục
+const getListCategories = async(queryOpions) => {
+    try {
+        const { limit, offset } = getPagination(queryOpions.page, queryOpions.limit)
+        const { count, rows: categoriesDB } = await Category.findAndCountAll({
+            // where: whereClause,
+            limit,
+            offset,
+            order: [[ 'created_at', 'DESC']]
+        })
+    } catch (error) {
+        if(error instanceof ApiError) throw error;
+        throw new ApiError(StatusCodes.INTERNAL_SERVER_ERROR, "Đã có lỗi xảy ra: " + error.message)
+    }
+}
 module.exports = {
     createdProduct,
     queryListProducts,
     getAllProducts,
     emitAmountProductUpdated,
     deleteProduct,
-    updateProduct
+    updateProduct,
+    createCategory
 }

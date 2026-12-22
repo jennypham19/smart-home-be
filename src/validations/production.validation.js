@@ -40,7 +40,21 @@ const updateProduct = {
     })
 }
 
+const createCategory = {
+    body: Joi.object().keys({
+        name: Joi.string().required().messages({
+            'string.empty': "Tên danh mục không được để trống",
+            'any.required': "Tên danh mục là trường bắt buộc"
+        }),
+        parentId: Joi.string().optional().allow('', null),
+        color: Joi.string().optional(),
+        icon: Joi.string().optional(),
+        description: Joi.string().optional().allow('', null)
+    })
+}
+
 module.exports = {
     createProduct,
-    updateProduct
+    updateProduct,
+    createCategory
 }
