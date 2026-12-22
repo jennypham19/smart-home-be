@@ -60,6 +60,75 @@ const mapDataProductionOrder = (order) => {
     }
 }
 
+// map lấy danh sách đơn hàng giao nhận
+const mapDataDeliveryOrder = (deliveryOrder) => {
+    return {
+        id: deliveryOrder.id,
+        deliveryOrderCode: deliveryOrder.delivery_order_code,
+        deliveryOrderName: deliveryOrder.delivery_order_code.split("-")[1],
+        isRejected: deliveryOrder.is_rejected,
+        reasonRejected: deliveryOrder.reason_rejected,
+        rejectedDate: deliveryOrder.rejected_date,
+        createdBy: deliveryOrder.DeliveryCreatedByUser ? {
+            fullName: deliveryOrder.DeliveryCreatedByUser.full_name,
+            role: deliveryOrder.DeliveryCreatedByUser.role
+        } : null,
+        assignedTo: deliveryOrder.DeliveryAssignedToUser ? {
+            fullName: deliveryOrder.DeliveryAssignedToUser.full_name,
+            role: deliveryOrder.DeliveryAssignedToUser.role
+        } : null,
+        approvedBy: deliveryOrder.DeliveryApprovedByUser ? {
+            fullName: deliveryOrder.DeliveryApprovedByUser.full_name,
+            role: deliveryOrder.DeliveryApprovedByUser.role
+        } : null,
+        order: {
+            id: deliveryOrder.DeliveryOrderInfo.id,
+            code: deliveryOrder.DeliveryOrderInfo.code,
+            name: deliveryOrder.DeliveryOrderInfo.name,
+            productQuantity: deliveryOrder.DeliveryOrderInfo.product_quantity,
+            process: deliveryOrder.DeliveryOrderInfo.process,
+            status: deliveryOrder.DeliveryOrderInfo.status,
+            createdBy: deliveryOrder.DeliveryOrderInfo.created_by,
+            isOrderShippingCreated: deliveryOrder.DeliveryOrderInfo.is_order_shipping_created,
+            products: (deliveryOrder.DeliveryOrderInfo.OrderProducts ?? [])
+                .filter((el) => el.order_id === deliveryOrder.DeliveryOrderInfo.id)
+                .map((product) => {
+                    return{
+                        id: product.id,
+                        name: product.name,
+                        skuCode: product.sku_code,
+                        quantity: product.quantity,
+                        description: product.description,
+                        isChecked: product.is_checked,
+                        createdAt: product.created_at,
+                        updatedAt: product.updated_at,
+                    }
+                }),
+        },
+        deliveryPerson: {
+            id: deliveryOrder.DeliveryPerson.id,
+            fullName: deliveryOrder.DeliveryPerson.full_name,
+            phone: deliveryOrder.DeliveryPerson.phone,
+            vehicleType: deliveryOrder.DeliveryPerson.vehicle_type,
+            licensePlate: deliveryOrder.DeliveryPerson.license_plate,
+        },
+        recipient: {
+            id: deliveryOrder.Recipient.id,
+            fullName: deliveryOrder.Recipient.full_name,
+            phone: deliveryOrder.Recipient.phone,
+            email: deliveryOrder.Recipient.email ?? null,
+            address: deliveryOrder.Recipient.address
+        },
+        deliveryDate: deliveryOrder.delivery_date,
+        deliveryStatus: deliveryOrder.delivery_status,
+        shippingFee: deliveryOrder.shipping_fee,
+        shippingCarrier: deliveryOrder.shipping_carrier,
+        address: deliveryOrder.address,
+        createdAt: deliveryOrder.created_at,
+        updatedAt: deliveryOrder.updated_at
+    }
+}
+
 // Lấy mã đơn hàng
 const getNewOrderCode = async() => {
     try {
@@ -947,6 +1016,14 @@ const getListExchangeOrdersWithStatus = async(queryOptions) => {
                 {
                     model: User,
                     as: 'DeliveryCreatedByUser'
+                },
+                {
+                    model: User,
+                    as: 'DeliveryApprovedByUser'
+                },
+                {
+                    model: User,
+                    as: 'DeliveryAssignedToUser'
                 }
             ],
             order: [[ 'created_at', 'DESC']],
@@ -955,56 +1032,7 @@ const getListExchangeOrdersWithStatus = async(queryOptions) => {
         const totalPages = Math.ceil(count/limit);
         const exchangeOrders = exchangeOrdersBD.map((exchangeOrder) => {
             const newExchangeOrder = exchangeOrder.toJSON();
-            return {
-                id: newExchangeOrder.id,
-                deliveryOrderCode: newExchangeOrder.delivery_order_code,
-                deliveryOrderName: newExchangeOrder.delivery_order_code.split("-")[1],
-                order: {
-                    id: newExchangeOrder.DeliveryOrderInfo.id,
-                    code: newExchangeOrder.DeliveryOrderInfo.code,
-                    name: newExchangeOrder.DeliveryOrderInfo.name,
-                    productQuantity: newExchangeOrder.DeliveryOrderInfo.product_quantity,
-                    process: newExchangeOrder.DeliveryOrderInfo.process,
-                    status: newExchangeOrder.DeliveryOrderInfo.status,
-                    createdBy: newExchangeOrder.DeliveryOrderInfo.created_by,
-                    isOrderShippingCreated: newExchangeOrder.DeliveryOrderInfo.is_order_shipping_created,
-                    products: (newExchangeOrder.DeliveryOrderInfo.OrderProducts ?? [])
-                        .filter((el) => el.order_id === newExchangeOrder.DeliveryOrderInfo.id)
-                        .map((product) => {
-                            return{
-                                id: product.id,
-                                name: product.name,
-                                skuCode: product.sku_code,
-                                quantity: product.quantity,
-                                description: product.description,
-                                isChecked: product.is_checked,
-                                createdAt: product.created_at,
-                                updatedAt: product.updated_at,
-                            }
-                        }),
-                },
-                deliveryPerson: {
-                    id: newExchangeOrder.DeliveryPerson.id,
-                    fullName: newExchangeOrder.DeliveryPerson.full_name,
-                    phone: newExchangeOrder.DeliveryPerson.phone,
-                    vehicleType: newExchangeOrder.DeliveryPerson.vehicle_type,
-                    licensePlate: newExchangeOrder.DeliveryPerson.license_plate,
-                },
-                recipient: {
-                    id: newExchangeOrder.Recipient.id,
-                    fullName: newExchangeOrder.Recipient.full_name,
-                    phone: newExchangeOrder.Recipient.phone,
-                    email: newExchangeOrder.Recipient.email ?? null,
-                    address: newExchangeOrder.Recipient.address
-                },
-                deliveryDate: newExchangeOrder.delivery_date,
-                deliveryStatus: newExchangeOrder.delivery_status,
-                shippingFee: newExchangeOrder.shipping_fee,
-                shippingCarrier: newExchangeOrder.shipping_carrier,
-                address: newExchangeOrder.address,
-                createdAt: newExchangeOrder.created_at,
-                updatedAt: newExchangeOrder.updated_at
-            }
+            return mapDataDeliveryOrder(newExchangeOrder)
         });
         return {
             data: exchangeOrders,
@@ -1307,6 +1335,14 @@ const getListExchangeOrderWithPendingApproval = async(queryOptions) => {
                 {
                     model: User,
                     as: 'DeliveryCreatedByUser'
+                },
+                {
+                    model: User,
+                    as: 'DeliveryApprovedByUser'
+                },
+                {
+                    model: User,
+                    as: 'DeliveryAssignedToUser'
                 }
             ],
             order: [[ 'created_at', 'DESC']],
@@ -1315,56 +1351,7 @@ const getListExchangeOrderWithPendingApproval = async(queryOptions) => {
         const totalPages = Math.ceil(count/limit);
         const exchangeOrders = exchangeOrdersBD.map((exchangeOrder) => {
             const newExchangeOrder = exchangeOrder.toJSON();
-            return {
-                id: newExchangeOrder.id,
-                deliveryOrderCode: newExchangeOrder.delivery_order_code,
-                deliveryOrderName: newExchangeOrder.delivery_order_code.split("-")[1],
-                order: {
-                    id: newExchangeOrder.DeliveryOrderInfo.id,
-                    code: newExchangeOrder.DeliveryOrderInfo.code,
-                    name: newExchangeOrder.DeliveryOrderInfo.name,
-                    productQuantity: newExchangeOrder.DeliveryOrderInfo.product_quantity,
-                    process: newExchangeOrder.DeliveryOrderInfo.process,
-                    status: newExchangeOrder.DeliveryOrderInfo.status,
-                    createdBy: newExchangeOrder.DeliveryOrderInfo.created_by,
-                    isOrderShippingCreated: newExchangeOrder.DeliveryOrderInfo.is_order_shipping_created,
-                    products: (newExchangeOrder.DeliveryOrderInfo.OrderProducts ?? [])
-                        .filter((el) => el.order_id === newExchangeOrder.DeliveryOrderInfo.id)
-                        .map((product) => {
-                            return{
-                                id: product.id,
-                                name: product.name,
-                                skuCode: product.sku_code,
-                                quantity: product.quantity,
-                                description: product.description,
-                                isChecked: product.is_checked,
-                                createdAt: product.created_at,
-                                updatedAt: product.updated_at,
-                            }
-                        }),
-                },
-                deliveryPerson: {
-                    id: newExchangeOrder.DeliveryPerson.id,
-                    fullName: newExchangeOrder.DeliveryPerson.full_name,
-                    phone: newExchangeOrder.DeliveryPerson.phone,
-                    vehicleType: newExchangeOrder.DeliveryPerson.vehicle_type,
-                    licensePlate: newExchangeOrder.DeliveryPerson.license_plate,
-                },
-                recipient: {
-                    id: newExchangeOrder.Recipient.id,
-                    fullName: newExchangeOrder.Recipient.full_name,
-                    phone: newExchangeOrder.Recipient.phone,
-                    email: newExchangeOrder.Recipient.email ?? null,
-                    address: newExchangeOrder.Recipient.address
-                },
-                deliveryDate: newExchangeOrder.delivery_date,
-                deliveryStatus: newExchangeOrder.delivery_status,
-                shippingFee: newExchangeOrder.shipping_fee,
-                shippingCarrier: newExchangeOrder.shipping_carrier,
-                address: newExchangeOrder.address,
-                createdAt: newExchangeOrder.created_at,
-                updatedAt: newExchangeOrder.updated_at
-            }
+            return mapDataDeliveryOrder(newExchangeOrder)
         });
         return {
             data: exchangeOrders,
@@ -1416,6 +1403,14 @@ const getListExchangeOrders = async(id, queryOptions) => {
                 {
                     model: User,
                     as: 'DeliveryCreatedByUser'
+                },
+                {
+                    model: User,
+                    as: 'DeliveryApprovedByUser'
+                },
+                {
+                    model: User,
+                    as: 'DeliveryAssignedToUser'
                 }
             ],
             order: [[ 'created_at', 'DESC']],
@@ -1424,56 +1419,7 @@ const getListExchangeOrders = async(id, queryOptions) => {
         const totalPages = Math.ceil(count/limit);
         const exchangeOrders = exchangeOrdersBD.map((exchangeOrder) => {
             const newExchangeOrder = exchangeOrder.toJSON();
-            return {
-                id: newExchangeOrder.id,
-                deliveryOrderCode: newExchangeOrder.delivery_order_code,
-                deliveryOrderName: newExchangeOrder.delivery_order_code.split("-")[1],
-                order: {
-                    id: newExchangeOrder.DeliveryOrderInfo.id,
-                    code: newExchangeOrder.DeliveryOrderInfo.code,
-                    name: newExchangeOrder.DeliveryOrderInfo.name,
-                    productQuantity: newExchangeOrder.DeliveryOrderInfo.product_quantity,
-                    process: newExchangeOrder.DeliveryOrderInfo.process,
-                    status: newExchangeOrder.DeliveryOrderInfo.status,
-                    createdBy: newExchangeOrder.DeliveryOrderInfo.created_by,
-                    isOrderShippingCreated: newExchangeOrder.DeliveryOrderInfo.is_order_shipping_created,
-                    products: (newExchangeOrder.DeliveryOrderInfo.OrderProducts ?? [])
-                        .filter((el) => el.order_id === newExchangeOrder.DeliveryOrderInfo.id)
-                        .map((product) => {
-                            return{
-                                id: product.id,
-                                name: product.name,
-                                skuCode: product.sku_code,
-                                quantity: product.quantity,
-                                description: product.description,
-                                isChecked: product.is_checked,
-                                createdAt: product.created_at,
-                                updatedAt: product.updated_at,
-                            }
-                        }),
-                },
-                deliveryPerson: {
-                    id: newExchangeOrder.DeliveryPerson.id,
-                    fullName: newExchangeOrder.DeliveryPerson.full_name,
-                    phone: newExchangeOrder.DeliveryPerson.phone,
-                    vehicleType: newExchangeOrder.DeliveryPerson.vehicle_type,
-                    licensePlate: newExchangeOrder.DeliveryPerson.license_plate,
-                },
-                recipient: {
-                    id: newExchangeOrder.Recipient.id,
-                    fullName: newExchangeOrder.Recipient.full_name,
-                    phone: newExchangeOrder.Recipient.phone,
-                    email: newExchangeOrder.Recipient.email ?? null,
-                    address: newExchangeOrder.Recipient.address
-                },
-                deliveryDate: newExchangeOrder.delivery_date,
-                deliveryStatus: newExchangeOrder.delivery_status,
-                shippingFee: newExchangeOrder.shipping_fee,
-                shippingCarrier: newExchangeOrder.shipping_carrier,
-                address: newExchangeOrder.address,
-                createdAt: newExchangeOrder.created_at,
-                updatedAt: newExchangeOrder.updated_at
-            }
+            return mapDataDeliveryOrder(newExchangeOrder)
         });
         return {
             data: exchangeOrders,
@@ -1522,6 +1468,14 @@ const getListExchangeOrdersReceived = async(queryOptions) => {
                 {
                     model: User,
                     as: 'DeliveryCreatedByUser'
+                },
+                {
+                    model: User,
+                    as: 'DeliveryApprovedByUser'
+                },
+                {
+                    model: User,
+                    as: 'DeliveryAssignedToUser'
                 }
             ],
             order: [[ 'created_at', 'DESC']],
@@ -1530,59 +1484,7 @@ const getListExchangeOrdersReceived = async(queryOptions) => {
         const totalPages = Math.ceil(count/limit);
         const exchangeOrders = exchangeOrdersBD.map((exchangeOrder) => {
             const newExchangeOrder = exchangeOrder.toJSON();
-            return {
-                id: newExchangeOrder.id,
-                deliveryOrderCode: newExchangeOrder.delivery_order_code,
-                deliveryOrderName: newExchangeOrder.delivery_order_code.split("-")[1],
-                createdBy: newExchangeOrder.created_by,
-                assignedTo: newExchangeOrder.assigned_to,
-                approvedBy: newExchangeOrder.approved_by,
-                order: {
-                    id: newExchangeOrder.DeliveryOrderInfo.id,
-                    code: newExchangeOrder.DeliveryOrderInfo.code,
-                    name: newExchangeOrder.DeliveryOrderInfo.name,
-                    productQuantity: newExchangeOrder.DeliveryOrderInfo.product_quantity,
-                    process: newExchangeOrder.DeliveryOrderInfo.process,
-                    status: newExchangeOrder.DeliveryOrderInfo.status,
-                    createdBy: newExchangeOrder.DeliveryOrderInfo.created_by,
-                    isOrderShippingCreated: newExchangeOrder.DeliveryOrderInfo.is_order_shipping_created,
-                    products: (newExchangeOrder.DeliveryOrderInfo.OrderProducts ?? [])
-                        .filter((el) => el.order_id === newExchangeOrder.DeliveryOrderInfo.id)
-                        .map((product) => {
-                            return{
-                                id: product.id,
-                                name: product.name,
-                                skuCode: product.sku_code,
-                                quantity: product.quantity,
-                                description: product.description,
-                                isChecked: product.is_checked,
-                                createdAt: product.created_at,
-                                updatedAt: product.updated_at,
-                            }
-                        }),
-                },
-                deliveryPerson: {
-                    id: newExchangeOrder.DeliveryPerson.id,
-                    fullName: newExchangeOrder.DeliveryPerson.full_name,
-                    phone: newExchangeOrder.DeliveryPerson.phone,
-                    vehicleType: newExchangeOrder.DeliveryPerson.vehicle_type,
-                    licensePlate: newExchangeOrder.DeliveryPerson.license_plate,
-                },
-                recipient: {
-                    id: newExchangeOrder.Recipient.id,
-                    fullName: newExchangeOrder.Recipient.full_name,
-                    phone: newExchangeOrder.Recipient.phone,
-                    email: newExchangeOrder.Recipient.email ?? null,
-                    address: newExchangeOrder.Recipient.address
-                },
-                deliveryDate: newExchangeOrder.delivery_date,
-                deliveryStatus: newExchangeOrder.delivery_status,
-                shippingFee: newExchangeOrder.shipping_fee,
-                shippingCarrier: newExchangeOrder.shipping_carrier,
-                address: newExchangeOrder.address,
-                createdAt: newExchangeOrder.created_at,
-                updatedAt: newExchangeOrder.updated_at
-            }
+            return mapDataDeliveryOrder(newExchangeOrder)
         });
         return {
             data: exchangeOrders,
@@ -1632,6 +1534,14 @@ const getListExchangeOrdersWithAwaitingPickup= async(queryOptions) => {
                 {
                     model: User,
                     as: 'DeliveryCreatedByUser'
+                },
+                {
+                    model: User,
+                    as: 'DeliveryApprovedByUser'
+                },
+                {
+                    model: User,
+                    as: 'DeliveryAssignedToUser'
                 }
             ],
             order: [[ 'created_at', 'DESC']],
@@ -1640,59 +1550,7 @@ const getListExchangeOrdersWithAwaitingPickup= async(queryOptions) => {
         const totalPages = Math.ceil(count/limit);
         const exchangeOrders = exchangeOrdersBD.map((exchangeOrder) => {
             const newExchangeOrder = exchangeOrder.toJSON();
-            return {
-                id: newExchangeOrder.id,
-                deliveryOrderCode: newExchangeOrder.delivery_order_code,
-                deliveryOrderName: newExchangeOrder.delivery_order_code.split("-")[1],
-                createdBy: newExchangeOrder.created_by,
-                assignedTo: newExchangeOrder.assigned_to,
-                approvedBy: newExchangeOrder.approved_by,
-                order: {
-                    id: newExchangeOrder.DeliveryOrderInfo.id,
-                    code: newExchangeOrder.DeliveryOrderInfo.code,
-                    name: newExchangeOrder.DeliveryOrderInfo.name,
-                    productQuantity: newExchangeOrder.DeliveryOrderInfo.product_quantity,
-                    process: newExchangeOrder.DeliveryOrderInfo.process,
-                    status: newExchangeOrder.DeliveryOrderInfo.status,
-                    createdBy: newExchangeOrder.DeliveryOrderInfo.created_by,
-                    isOrderShippingCreated: newExchangeOrder.DeliveryOrderInfo.is_order_shipping_created,
-                    products: (newExchangeOrder.DeliveryOrderInfo.OrderProducts ?? [])
-                        .filter((el) => el.order_id === newExchangeOrder.DeliveryOrderInfo.id)
-                        .map((product) => {
-                            return{
-                                id: product.id,
-                                name: product.name,
-                                skuCode: product.sku_code,
-                                quantity: product.quantity,
-                                description: product.description,
-                                isChecked: product.is_checked,
-                                createdAt: product.created_at,
-                                updatedAt: product.updated_at,
-                            }
-                        }),
-                },
-                deliveryPerson: {
-                    id: newExchangeOrder.DeliveryPerson.id,
-                    fullName: newExchangeOrder.DeliveryPerson.full_name,
-                    phone: newExchangeOrder.DeliveryPerson.phone,
-                    vehicleType: newExchangeOrder.DeliveryPerson.vehicle_type,
-                    licensePlate: newExchangeOrder.DeliveryPerson.license_plate,
-                },
-                recipient: {
-                    id: newExchangeOrder.Recipient.id,
-                    fullName: newExchangeOrder.Recipient.full_name,
-                    phone: newExchangeOrder.Recipient.phone,
-                    email: newExchangeOrder.Recipient.email ?? null,
-                    address: newExchangeOrder.Recipient.address
-                },
-                deliveryDate: newExchangeOrder.delivery_date,
-                deliveryStatus: newExchangeOrder.delivery_status,
-                shippingFee: newExchangeOrder.shipping_fee,
-                shippingCarrier: newExchangeOrder.shipping_carrier,
-                address: newExchangeOrder.address,
-                createdAt: newExchangeOrder.created_at,
-                updatedAt: newExchangeOrder.updated_at
-            }
+            return mapDataDeliveryOrder(newExchangeOrder)
         });
         return {
             data: exchangeOrders,
@@ -1851,9 +1709,17 @@ const rejectedByManager = async(id, body) => {
             await order.save()      
             await emitOrdersUpdated(order); // danh sách đơn hàng      
         }
-        // if(type === orderTypes.EXCHANGE_ORDER){
-
-        // }
+        if(type === orderTypes.EXCHANGE_ORDER){
+            const exchangeOrder = await DeliveryOrder.findByPk(id);
+            if(!exchangeOrder) throw new ApiError(StatusCodes.NOT_FOUND, 'Không tìm thấy đơn hàng.');
+            exchangeOrder.delivery_status = status,
+            exchangeOrder.approved_by = approvedBy,
+            exchangeOrder.is_rejected = true
+            exchangeOrder.rejected_date = rejectedDate
+            exchangeOrder.reason_rejected = reasonRejected;
+            await exchangeOrder.save()      
+            await emitExchangeOrdersUpdated(exchangeOrder); // danh sách đơn hàng   
+        }
 
         await emitOrdersUpdatedForDashboard()
         await emitProductionOrderInRoleManager();
