@@ -145,6 +145,10 @@ module.exports = (sequelize, DataTypes) => {
         is_actived: {
             type: DataTypes.BOOLEAN,
             defaultValue: true
+        },
+        approved_status: {
+            type: DataTypes.ENUM('pending', 'approved', 'rejected'),
+            defaultValue: 'pending'
         }
     }, {
         sequelize,
