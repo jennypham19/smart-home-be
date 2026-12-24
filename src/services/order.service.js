@@ -126,7 +126,7 @@ const mapDataDeliveryOrder = (deliveryOrder) => {
         shippingFee: deliveryOrder.shipping_fee,
         shippingCarrier: deliveryOrder.shipping_carrier,
         address: deliveryOrder.address,
-        approvedStatus: order.approved_status,
+        approvedStatus: deliveryOrder.approved_status,
         createdAt: deliveryOrder.created_at,
         updatedAt: deliveryOrder.updated_at
     }
