@@ -8,6 +8,7 @@ const productService = require('../services/product.service');
 const { getVnMonthRange, getVnDayRange } = require('../helpers/date');
 const { orderTypes, orderStatus } = require('../utils/constant');
 const emitServices = require('./emit.service');
+const { getPagination } = require('../helpers/pagination');
 
 // Map data lấy ra danh sách đơn hàng sản xuất
 const mapDataProductionOrder = (order) => {
@@ -41,6 +42,7 @@ const mapDataProductionOrder = (order) => {
         note: order.note,
         cancelledReason: order.cancelled_reason,
         rejectedDate: order.rejected_date,
+        approvedStatus: order.approved_status,
         products: (order.OrderProducts ?? [])
             .filter((el) => el.order_id === order.id)
             .map((product) => {
@@ -124,6 +126,7 @@ const mapDataDeliveryOrder = (deliveryOrder) => {
         shippingFee: deliveryOrder.shipping_fee,
         shippingCarrier: deliveryOrder.shipping_carrier,
         address: deliveryOrder.address,
+        approvedStatus: order.approved_status,
         createdAt: deliveryOrder.created_at,
         updatedAt: deliveryOrder.updated_at
     }
@@ -742,14 +745,17 @@ const getAllOrdersWithStatusPendingManagerApproval = async() => {
 const getAllOrdersPaginatedWithStatusPendingManagerApproval = async(queryOptions) => {
     try {
         const { searchTerm } = queryOptions;
-        const page = Number(queryOptions.page) || 1; 
-        const limit = Number(queryOptions.limit) || 10;
+        const { page, limit, offset } = getPagination(queryOptions.page, queryOptions.limit)
 
-        const offset = (page - 1) * limit;
+        const whereClause = { status: 'pending_manager_approval' };
+        if(searchTerm){
+            whereClause[Op.or] = [
+                { code: { [Op.iLike]: `%${searchTerm}%` } },
+                { name: { [Op.iLike]: `%${searchTerm}%` } }
+            ];
+        }
         const { count, rows: ordersBD } = await Order.findAndCountAll({
-            where: {
-                status: 'pending_manager_approval'
-            },
+            where: whereClause,
             limit,
             offset,
             include: [
@@ -919,20 +925,17 @@ const getOrdersForProductionEmployeeByStatus = async(id, queryOptions = {}) => {
 // Lấy danh sách đơn hàng sản xuất theo trạng thái đã duyệt, chờ sản xuất, đang sản xuất, đã sản xuất, bị từ chối
 const getListOrdersWithStatus = async(queryOptions) => {
     try {
-        const { searchTerm, status } = queryOptions;
-        const page = Number(queryOptions.page) || 1; 
-        const limit = Number(queryOptions.limit) || 10;
+        const { page, limit, offset } = getPagination(queryOptions.page, queryOptions.limit)
 
-        const offset = (page - 1) * limit;
         const orderStatuses = ['manager_approved', 'pending_production', 'in_production', 'production_completed', 'manager_rejected'];
         const whereClause = { status: { [Op.in]: orderStatuses } };
-        if(status && status !== 'all'){
-            whereClause.status = status;
+        if(queryOptions.status && queryOptions.status !== 'all'){
+            whereClause.approved_status = queryOptions.status;
         }
-        if(searchTerm){
+        if(queryOptions.searchTerm){
             whereClause[Op.or] = [
-                { code: { [Op.iLike]: `%${searchTerm}%` }},
-                { name: { [Op.iLike]: `%${searchTerm}%` }}
+                { code: { [Op.iLike]: `%${queryOptions.searchTerm}%` }},
+                { name: { [Op.iLike]: `%${queryOptions.searchTerm}%` }}
             ]
         };
         const { count, rows: ordersBD } = await Order.findAndCountAll({
@@ -981,14 +984,11 @@ const getListOrdersWithStatus = async(queryOptions) => {
 const getListExchangeOrdersWithStatus = async(queryOptions) => {
     try {
         const { searchTerm, status } = queryOptions;
-        const page = Number(queryOptions.page) || 1; 
-        const limit = Number(queryOptions.limit) || 10;
-
-        const offset = (page - 1) * limit;  
+        const { page, limit, offset } = getPagination(queryOptions.page, queryOptions.limit)
         const orderStatuses = ['manager_approved', 'awaiting_pickup', 'picked_up', 'out_for_delivery', 'delivered', 'delivery_failed', 'rejected', 'manager_rejected'];
         const whereClause = { delivery_status: { [Op.in]: orderStatuses } };
         if(status && status !== 'all'){
-            whereClause.delivery_status = status;
+            whereClause.approved_status = status;
         }
         if(searchTerm){
             whereClause[Op.or] = [
@@ -1223,6 +1223,7 @@ const approvedByManager = async(id, body) => {
         const order = await Order.findByPk(id);
         order.status = body.status,
         order.approved_by = body.approvedBy,
+        order.approved_status = body.approvedStatus,
         order.is_approved = true
         order.approved_date = body.approvedDate
         await order.save()        
@@ -1569,6 +1570,7 @@ const approvedExchangeOrderByManager = async(id, body) => {
     try {
         const exchangeOrder = await DeliveryOrder.findByPk(id);
         exchangeOrder.delivery_status = body.status,
+        exchangeOrder.approved_status = body.approvedStatus
         exchangeOrder.approved_by = body.approvedBy,
         exchangeOrder.approved_date = body.approvedDate
         exchangeOrder.is_approved = true
@@ -1697,11 +1699,12 @@ const updateDeliveryStatusByStep = async (deliveryOrderId, result) => {
 // từ chối đơn bởi quản lý
 const rejectedByManager = async(id, body) => {
     try {
-        const { approvedBy, reasonRejected, rejectedDate, status, type } = body;
+        const { approvedBy, reasonRejected, rejectedDate, status, type, approvedStatus } = body;
         if(type === orderTypes.PRODUCTION_ORDER){
             const order = await Order.findByPk(id);
             if (!order) throw new ApiError(StatusCodes.NOT_FOUND, 'Không tìm thấy đơn hàng.');
             order.status = status,
+            order.approved_status = approvedStatus,
             order.approved_by = approvedBy,
             order.is_rejected = true
             order.rejected_date = rejectedDate
@@ -1713,6 +1716,7 @@ const rejectedByManager = async(id, body) => {
             const exchangeOrder = await DeliveryOrder.findByPk(id);
             if(!exchangeOrder) throw new ApiError(StatusCodes.NOT_FOUND, 'Không tìm thấy đơn hàng.');
             exchangeOrder.delivery_status = status,
+            exchangeOrder.approved_status = approvedStatus,
             exchangeOrder.approved_by = approvedBy,
             exchangeOrder.is_rejected = true
             exchangeOrder.rejected_date = rejectedDate

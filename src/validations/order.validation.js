@@ -61,6 +61,7 @@ const updateStatusForPendingApprovalOrder = {
     }),
     body: Joi.object().keys({
         status: Joi.string().required(),
+        approvedStatus: Joi.string().required(),
         approvedBy: Joi.string().required(),
         approvedDate: Joi.string().required()
     })
@@ -74,6 +75,7 @@ const rejectedOrderByManager = {
     body: Joi.object().keys({
         type: Joi.string().required(),
         status: Joi.string().required(),
+        approvedStatus: Joi.string().required(),
         approvedBy: Joi.string().required(),
         rejectedDate: Joi.string().required(),
         reasonRejected: Joi.string().required()

@@ -3,6 +3,7 @@ const getPagination = (page, limit) => {
     const pageSize = Number(limit) || 10;
 
     return {
+        currentPage,
         limit: pageSize,
         offset: (currentPage - 1) * pageSize
     };
